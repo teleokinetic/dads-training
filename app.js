@@ -3,7 +3,7 @@
    KEY-good is the last good copy, KEY-bad holds anything unreadable, and
    KEY-before is what a restore replaced. */
 {
-const VERSION = '1.1.0', KEY = 'dad-state-v1';
+const VERSION = '1.2.0', KEY = 'dad-state-v1';
 const PREVIEW = !/github\.io$|^localhost$|tannerholman/.test(location.hostname);
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt() + ';');
@@ -144,7 +144,7 @@ const stepper = (m, f, label, v) => `<div class="stp"><label for="i-${m.id}-${f}
 function drawDay(day) {
   const D = DAYS[day], a = S.active;
   $('#sheet').innerHTML = `<div class="wrap"><div class="bar"><div class="r"><button class="round" data-back aria-label="Close">${ic('down')}</button><h2>${esc(D.name)}</h2><span class="cnt"></span></div><div class="trail">${D.moves.map(() => '<i></i>').join('')}</div></div>
-    ${D.moves.map((m) => `<article class="mv" id="m-${m.id}"><button class="hd" data-show="${m.id}" aria-expanded="false"><span class="th${m.clip ? '' : ' no'}">${m.clip ? `<img src="clips/${m.clip}.webp" alt="" width="72" height="72"><i><svg viewBox="0 0 10 12"><path d="M1 1v10l8-5z"/></svg></i>` : ''}</span><span><h3>${esc(m.name)}</h3><p>${target(m)}</p></span><span class="x">${m.clip || m.cue ? ic('down') : ''}</span></button>
+    ${D.moves.map((m) => `${m.part ? `<h3 class="part">${esc(m.part)}</h3>` : ''}<article class="mv" id="m-${m.id}"><button class="hd" data-show="${m.id}" aria-expanded="false"><span class="th${m.clip ? '' : ' no'}">${m.clip ? `<img src="clips/${m.clip}.webp" alt="" width="72" height="72"><i><svg viewBox="0 0 10 12"><path d="M1 1v10l8-5z"/></svg></i>` : ''}</span><span><h3>${esc(m.name)}</h3><p>${target(m)}</p></span><span class="x">${m.clip || m.cue ? ic('down') : ''}</span></button>
       <div class="demo"><div>${m.clip ? `<div class="vid"><img src="clips/${m.clip}.jpg" alt="${esc(m.name)}, shown by a moving figure" loading="lazy"></div>` : ''}${m.cue ? `<p class="cue">${esc(m.cue)}</p>` : ''}</div></div>
       <div class="sets">${setsHTML(m)}</div>
       <div class="edit"><div inert>${m.load ? stepper(m, 'w', 'Weight, lb', fmt(a.moves[m.id].w)) : ''}${stepper(m, 'n', unitOf(m) === 'sec' ? 'Seconds' : unitOf(m) === 'steps' ? 'Steps' : 'Reps', fmt(a.moves[m.id].n))}</div></div></article>`).join('')}
@@ -228,7 +228,7 @@ function line(pts) {
 function drawProgress() {
   const wk = []; const first = S.log[0] ? monday(day0(S.log[0].d)) : monday(Date.now());
   for (let i = 0; i < 5; i++) { const m = plus(monday(Date.now()), -7 * i); if (i && iso(m) < iso(first)) break; wk.push(`<div class="l"><span>${i ? m.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'This week'}</span>${[0, 1, 2, 3, 4, 5, 6].map((d) => mark(iso(plus(m, d)))).join('')}</div>`); }
-  const lifts = Object.entries(DAYS).filter(([k]) => isGym(k)).flatMap(([, d]) => d.moves).map((m) => {
+  const lifts = Object.entries(DAYS).filter(([k]) => isGym(k)).flatMap(([, d]) => d.moves).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i).map((m) => {
     const es = S.log.filter((l) => l.moves[m.id]), load = m.load && es.some((l) => l.moves[m.id].w != null); // no weight typed yet: chart the reps
     return [{ ...m, load }, es.map((l) => { const e = l.moves[m.id]; return { d: l.d, v: load ? e.w : Math.max(...e.r) }; }).filter((x) => x.v != null)]; }).filter(([, p]) => p.length);
   $('#sheet').innerHTML = `<div class="wrap"><div class="bar"><div class="r"><button class="round" data-back aria-label="Close">${ic('down')}</button><h2>Progress</h2></div></div>

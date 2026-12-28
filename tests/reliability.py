@@ -130,6 +130,23 @@ def _(b, site):
     site.edits['program.js'] = add_move('a'); p = Phone(b, site); p.go('a')
     r = lambda i: p.js("i=>document.querySelector(`#m-${i} .hd .x`).getBoundingClientRect().right", i); assert abs(r('chest-press') - r('bridge')) < 1, (r('chest-press'), r('bridge')); return p
 
+@test('program: his real days open, log, carry a shared lift over, and list it once in Progress')
+def _(b, site):
+    site.program = None; p = Phone(b, site)
+    for day in ('a', 'b'):
+        p.go(day); n = p.js('d=>PROGRAM.days[d].moves.map(m=>m.id)', day); eq(p.js("[...document.querySelectorAll('.mv')].map(m=>m.id.slice(2))"), n)
+        if day == 'a': p.tap('[data-ed="pulldown"]', 500); p.g.fill('#i-pulldown-w', '90')
+        else: assert '90' in p.g.inner_text('#m-pulldown .val'), p.g.inner_text('#m-pulldown .val')
+        for m in n: p.set(m, 0); p.set(m, 1)
+        eq(p.js("document.querySelector('.cnt').textContent"), f'{len(n)} of {len(n)}'); p.tap('[data-finish]', 900); eq(sorted(p.s['log'][-1]['moves']), sorted(n)); p.tap('.fin button', 700)
+    p.go('progress'); names = p.js("[...document.querySelectorAll('.lift b')].map(b=>b.textContent)"); eq(len(names), len(set(names)), 'listed twice'); assert 'Lat pulldown' in names; return p
+
+@test('program: a session open on the first program survives the change to the new one')
+def _(b, site):
+    site.program = None; m = json.loads(json.dumps(GYM_A)); m['bridge']['r'] = [10, 10]
+    p = Phone(b, site, state(log=HIST, active=active(moves=m))); p.go('a'); eq(p.errors, []); eq(p.on('box-squat'), [True, False]); eq(p.on('kickback'), [False, False])
+    p.tap('[data-finish]', 900); eq(p.s['log'][-1]['moves'], {'box-squat': {'r': [8], 'w': 20}, 'bridge': {'r': [10, 10]}}); eq(p.s['log'][:2], HIST); return p
+
 @test('program: every clip in the program is in the offline list, and the files exist', only='chrome')
 def _(b, site):
     prog, sw, app = (open(os.path.join(ROOT, f)).read() for f in ('program.js', 'sw.js', 'app.js'))
@@ -137,7 +154,8 @@ def _(b, site):
     assert clips <= listed, clips - listed
     for c in clips:
         for x in ('mp4', 'jpg', 'webp'): assert os.path.exists(f'{ROOT}/clips/{c}.{x}'), (c, x)
-    eq('dad-v' + re.search(r"VERSION = '([^']+)'", app).group(1), re.search(r"CACHE = '([^']+)'", sw).group(1), 'versions'); ids = re.findall(r"\{ id: '([\w-]+)'", prog.split('goals:')[0]); eq(len(ids), len(set(ids)), 'ids')
+    eq('dad-v' + re.search(r"VERSION = '([^']+)'", app).group(1), re.search(r"CACHE = '([^']+)'", sw).group(1), 'versions'); 
+    for part in re.split(r"\n    \w+: \{ name", prog.split('goals:')[0]): ids = re.findall(r"\{ id: '([\w-]+)'", part); eq(len(ids), len(set(ids)), 'ids within a day')
 
 # ---------------------------------------------------------------- 3. his data
 HIST = [L('2026-12-01', 'a', box_squat={'r': [8, 8], 'w': 20}), L('2026-12-03')]
@@ -222,8 +240,9 @@ def until(p, fn, s=12):
         except Exception: pass
         p.g.wait_for_timeout(100)
     return False
+FULL = 11 + 3 * len(re.findall(r"'\w+'", re.search(r'CLIPS = \[(.*?)\]', open(ROOT + '/sw.js').read()).group(1)))   # every file of the offline copy
 def installed(b, site, v='1', **k):
-    site.edits = mark(v); p = Phone(b, site, sw=True, **k); assert until(p, lambda: cached(p, f'dad-v{v}') >= 41 and p.js('!!navigator.serviceWorker.controller')), 'never installed'; p.open(); return p
+    site.edits = mark(v); p = Phone(b, site, sw=True, **k); assert until(p, lambda: cached(p, f'dad-v{v}') >= FULL and p.js('!!navigator.serviceWorker.controller')), 'never installed'; p.open(); return p
 
 @test('update: never mixes old and new files')
 def _(b, site):
@@ -270,11 +289,12 @@ def _(b, site):
 def _(b, site):
     p = installed(b, site); site.hang = r'.'; t = time.time(); p.g.goto(site.url, wait_until='commit', timeout=5000); p.g.wait_for_selector('.hero', timeout=5000); took = time.time() - t; assert took < 2, took; return p
 
-@test('wifi: cold start with no network, sessions and all ten animations work')
+@test('wifi: cold start with no network, sessions and every animation work')
 def _(b, site):
+    site.program = None
     p = installed(b, site); site.down = r'.'; p.cold()
-    for day, ids in {'home': 4, 'a': 3, 'b': 3}.items():
-        p.go(day); ms_ = p.js("[...document.querySelectorAll('.mv')].map(m=>m.id.slice(2))"); eq(len(ms_), ids)
+    for day in ('home', 'a', 'b'):
+        p.go(day); ms_ = p.js("[...document.querySelectorAll('.mv')].map(m=>m.id.slice(2))"); eq(len(ms_), p.js('d=>PROGRAM.days[d].moves.length', day))
         for m in ms_:
             p.tap(f'[data-show="{m}"]', 100); assert until(p, lambda: p.js("m=>{const v=document.querySelector(`#m-${m} video`);return v&&v.currentTime>.05&&getComputedStyle(v).opacity==='1'}", m), 6), m
             assert p.js("m=>[...document.querySelectorAll(`#m-${m} img`)].every(i=>i.naturalWidth>0)", m), m
@@ -284,7 +304,7 @@ def _(b, site):
 @test('wifi: an install cut off half way picks up where it stopped')
 def _(b, site):
     site.edits = mark('1'); site.hang = r'clips/(b|c|f|h|p|r|s|t)\w+\.mp4'; p = Phone(b, site, sw=True); p.wait(1200); site.hang = None; site.release.set();
-    assert until(p, lambda: (p.open(), p.wait(500), cached(p, 'dad-v1') >= 41)[2], 25), cached(p, 'dad-v1'); return p
+    assert until(p, lambda: (p.open(), p.wait(500), cached(p, 'dad-v1') >= FULL)[2], 25), cached(p, 'dad-v1'); return p
 
 # ---------------------------------------------------------------- logging
 @test('log: tap, untap, change reps and weight')

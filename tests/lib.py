@@ -16,6 +16,7 @@ class Site:
         self.root, self.edits, self.hang, self.down, self.log = root, {}, None, None, []
         self.stamp, self.stamps, self.release = time.time() - 86400, {}, threading.Event()
         self.polite = False   # answer 503 instead of cutting the line: that crashes the Linux build of Safari's engine
+        self.program = os.path.join(HERE, 'program-fixture.js')   # None: his real program.js
         site = self
 
         class H(BaseHTTPRequestHandler):
@@ -34,7 +35,7 @@ class Site:
                 full = os.path.normpath(os.path.join(site.root, path))
                 if not full.startswith(site.root) or not os.path.isfile(full):
                     self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers(); return
-                body = open(full, 'rb').read()
+                body = open(site.program if site.program and path == 'program.js' else full, 'rb').read()
                 if path in site.edits: body = site.edits[path](body.decode()).encode()
                 kind = {'.webmanifest': 'application/manifest+json', '.js': 'text/javascript', '.woff2': 'font/woff2'}.get(os.path.splitext(path)[1]) or mimetypes.guess_type(path)[0] or 'application/octet-stream'
                 code, rng = 200, self.headers.get('Range')

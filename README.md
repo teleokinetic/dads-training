@@ -7,8 +7,8 @@ A phone workout app: a short home routine and two gym days. Static web app, no b
 - `styles.css`: look and motion. Light and dark.
 - `sw.js`: offline copy. The app always opens from it, whole versions only. A new version downloads in the background and is used at the next launch, or when he comes back to the app on home. A new `clip` also goes in its `CLIPS` list.
 - `clips/`: one `.mp4` loop, `.jpg` first frame and `.webp` row picture per move. Swap in filmed clips under the same names.
-- `figure-source/`: the small renderer that drew the loops (`go.py` renders, `moves.py` holds the poses).
-- `tests/check.py`: logging, saving and layout checks. `tests/reliability.py`: one test for every bug found since. Both run in Chrome's and Safari's engines.
+- `figure-source/`: the small renderer that drew the loops (`go.py` renders, `moves.py`, `new.py`, `walk.py` and `upper.py` hold the poses).
+- `tests/check.py`: logging, saving and layout checks. `tests/reliability.py`: one test for every bug found since. Both run in Chrome's and Safari's engines, on `tests/program-fixture.js` (his first program) so they don't break when `program.js` changes. A test that sets `site.program = None` uses the real one.
 
 ## Rules
 

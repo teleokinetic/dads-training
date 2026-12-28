@@ -5,7 +5,8 @@
 //   unit  'reps' | 'sec' | 'steps'      side  true = each side
 //   load  true = has a weight           step  how much + and - change it
 //   clip  file name in clips/ (clip.mp4 + clip.webp). Drop in a filmed one any time.
-// Upper body: add moves to day a and day b, clip is optional.
+//   part  a small heading above this move (optional)
+// The same id on both days is one lift: its weight carries over and it shows once in Progress.
 const PROGRAM = {
   who: 'Dad',
   gymGoal: 2, homeGoal: 4,
@@ -20,20 +21,42 @@ const PROGRAM = {
       { id: 'balance', name: 'One-leg balance', sets: 3, reps: 20, unit: 'sec', side: true, clip: 'bal',
         cue: 'Fingertips on the counter. When 30 seconds is easy, turn your head side to side.' },
     ] },
-    a: { name: 'Squat & Bridge', sub: 'Day A', moves: [
-      { id: 'box-squat', name: 'Goblet squat to a box', sets: 2, reps: 8, load: true, step: 5, clip: 'box',
+    a: { name: 'Squat & Kickback', sub: 'Day A', moves: [
+      { id: 'box-squat', part: 'Legs', name: 'Goblet squat to a box', sets: 2, reps: 8, load: true, step: 5, clip: 'box',
         cue: 'Three seconds down, touch the box, stand up. You should have about four more in you.' },
-      { id: 'bridge', name: 'Bridge', sets: 2, reps: 10, clip: 'bridge',
-        cue: 'Hold 5 seconds at the top. Feel it in your seat, not your back.' },
-      { id: 'standing-turn', name: 'Standing hip turn', sets: 2, reps: 5, side: true, clip: 'pivot',
-        cue: 'One foot stays planted. Slowly turn your hips toward that leg, only as far as feels easy.' },
+      { id: 'kickback', name: 'Kickback machine', sets: 2, reps: 10, side: true, load: true, step: 5, clip: 'machine',
+        cue: 'Chest on the pad. Push back until your thigh lines up with your body, pause, come back slow. Your low back stays still.' },
+      { id: 'calf-reach', name: 'Calf raise with overhead reach', sets: 2, reps: 8, side: true, clip: 'calf',
+        cue: 'Stand on one leg, other knee up. Reach tall with the arm on the lifted-knee side, fingertips of the other hand on a rail. Up tall, down slow.' },
+      { id: 'pulldown', part: 'Upper body', name: 'Lat pulldown', sets: 2, reps: 10, load: true, step: 10, clip: 'pulldown',
+        cue: 'Pull the bar to your upper chest, elbows down. Let it up slowly.' },
+      { id: 'low-row', name: 'Low row', sets: 2, reps: 10, load: true, step: 10, clip: 'lowrow',
+        cue: 'Stay tall. Elbows go straight back, squeeze, then reach forward slowly.' },
+      { id: 'incline-press', name: 'Incline press', sets: 2, reps: 10, load: true, step: 5, clip: 'incline',
+        cue: 'Press up over your chest. Take two or three seconds to come down.' },
+      { id: 'crunch', name: 'Ab crunch', sets: 2, reps: 10, load: true, step: 5, clip: 'crunch',
+        cue: 'Light and slow. Curl your ribs toward your hips and breathe out. Stop before your back complains.' },
+      { id: 'pushdown', part: 'Arms', name: 'Triceps press-down', sets: 2, reps: 10, load: true, step: 5, clip: 'pushdown',
+        cue: 'Elbows close to your sides. Press the handles down until your arms are straight, come up slowly.' },
+      { id: 'curl', name: 'Biceps curl', sets: 2, reps: 10, load: true, step: 5, clip: 'curl',
+        cue: 'Arms stay on the pad. Curl up, lower slowly.' },
     ] },
-    b: { name: 'Hinge & Split Squat', sub: 'Day B', moves: [
-      { id: 'block-deadlift', name: 'Dumbbell deadlift from blocks', sets: 2, reps: 8, load: true, step: 5, clip: 'hinge',
-        cue: 'Start with the weights at knee height. Hips go back, long spine, stand tall.' },
-      { id: 'split-squat', name: 'Split squat, hand on a rail', sets: 2, reps: 6, side: true, clip: 'split',
-        cue: 'Most of your weight on the front foot. Only as deep as feels good.' },
-      { id: 'carry', name: 'One-hand carry', sets: 2, reps: 30, unit: 'steps', side: true, load: true, step: 5, clip: 'carry',
+    b: { name: 'Hinge & Step-up', sub: 'Day B', moves: [
+      { id: 'pull-through', part: 'Legs', name: 'Cable pull-through', sets: 2, reps: 10, load: true, step: 5, clip: 'pull',
+        cue: 'Hips go back, long spine, hands reach between your thighs. Stand tall and squeeze. Don’t lean back.' },
+      { id: 'step-up', name: 'Step-up', sets: 2, reps: 8, side: true, clip: 'step',
+        cue: 'Hand near a rail. Push through the foot on the step. Slow on the way down.' },
+      { id: 'pulldown', part: 'Upper body', name: 'Lat pulldown', sets: 2, reps: 10, load: true, step: 10, clip: 'pulldown',
+        cue: 'Pull the bar to your upper chest, elbows down. Let it up slowly.' },
+      { id: 'high-row', name: 'High row', sets: 2, reps: 10, load: true, step: 10, clip: 'highrow',
+        cue: 'Chest on the pad. Pull your elbows down and back, squeeze, then reach up slowly.' },
+      { id: 'machine-press', name: 'Machine press', sets: 2, reps: 10, load: true, step: 10, clip: 'press',
+        cue: 'Back on the pad. Press forward, then take two or three seconds to come back.' },
+      { id: 'pushdown', part: 'Arms', name: 'Triceps press-down', sets: 2, reps: 10, load: true, step: 5, clip: 'pushdown',
+        cue: 'Elbows close to your sides. Press the handles down until your arms are straight, come up slowly.' },
+      { id: 'curl', name: 'Biceps curl', sets: 2, reps: 10, load: true, step: 5, clip: 'curl',
+        cue: 'Arms stay on the pad. Curl up, lower slowly.' },
+      { id: 'carry', part: 'Last one', name: 'One-hand carry', sets: 2, reps: 30, unit: 'steps', side: true, load: true, step: 5, clip: 'carry',
         cue: 'Walk tall and don’t lean. Then switch hands.' },
     ] },
   },
