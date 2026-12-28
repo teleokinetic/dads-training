@@ -3,7 +3,7 @@
 #   python3 tests/reliability.py -e webkit -k date  one engine, tests whose name has "date"
 #   python3 tests/reliability.py --root ../old      run them on another copy of the app
 # Needs: pip install playwright, playwright install webkit, and Google Chrome.
-import argparse, datetime as dt, json, os, re, sys, time, traceback
+import argparse, datetime as dt, json, os, re, sys, threading, time, traceback
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import Site, launch, state, REPO, KEY
@@ -331,10 +331,12 @@ def _(b, site):
 
 @test('log: a thousand random taps never crash it or lose a day')
 def _(b, site):
-    p = Phone(b, site, state(log=HIST)); r = p.js("""async key=>{let seed=7,n=0,most=0,bad=[];const R=()=>(seed=(seed*16807)%2147483647)/2147483647,w=ms=>new Promise(r=>setTimeout(r,ms));navigator.clipboard&&Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.resolve()}});
-      for(let i=0;i<1000;i++){const bs=[...document.querySelectorAll('button')].filter(b=>!b.closest('[inert]')&&!('restore'in b.dataset));const fin=document.querySelector('.fin button');const b=fin&&R()<.8?fin:bs[Math.floor(R()*bs.length)];if(R()<.04&&history.state)history.back();else b&&b.click();
+    # With a clip open, taps come 80 ms apart: closed within a few ms of opening, the video
+    # player in the Linux build of Safari's engine deadlocks, in any version of the app.
+    p = Phone(b, site, state(log=HIST)); r = p.js("""async key=>{let seed=SEED,clip=false,n=0,most=0,bad=[];const R=()=>(seed=(seed*16807)%2147483647)/2147483647,w=ms=>new Promise(r=>setTimeout(r,ms));navigator.clipboard&&Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.resolve()}});
+      for(let i=0;i<1000;i++){const bs=[...document.querySelectorAll('button')].filter(b=>!b.closest('[inert]')&&!('restore'in b.dataset));const fin=document.querySelector('.fin button');const b=fin&&R()<.8?fin:bs[Math.floor(R()*bs.length)];if(R()<.04&&history.state)history.back();else if(b){clip='show'in b.dataset||clip&&!!document.querySelector('.mv.show');b.click()}
         const x=document.querySelector('.mv.ed input');if(x&&R()<.3){x.value=['','0','-4','abc','17,5','1e9','.'][Math.floor(R()*7)];x.dispatchEvent(new Event('input',{bubbles:true}))}if(R()<.05)document.dispatchEvent(new Event('visibilitychange'));
-        await w(R()<.1?380:R()<.5?12:0);const raw=localStorage.getItem(key);const s=JSON.parse(raw);if(s.log.length<most)bad.push('lost '+i);most=Math.max(most,s.log.length);if(/null,"w"|NaN|undefined/.test(raw))bad.push('odd '+i)}return [most,bad]}""", KEY)
+        await w(Math.max(clip?80:0,R()<.1?380:R()<.5?12:0));const raw=localStorage.getItem(key);const s=JSON.parse(raw);if(s.log.length<most)bad.push('lost '+i);most=Math.max(most,s.log.length);if(/null,"w"|NaN|undefined/.test(raw))bad.push('odd '+i)}return [most,bad]}""".replace('SEED', os.environ.get('SEED', '7')), KEY)
     eq(r[1], []); assert r[0] > 5, r; p.open(); assert 'Dad' in p.home(); return p
 
 # ---------------------------------------------------------------- dates
@@ -386,18 +388,34 @@ SIZES = [(320, 568), (375, 667), (375, 812), (390, 844), (402, 874), (440, 956),
 @test('phone: nothing cut off, off the side, or too small to tap')
 def _(b, site):
     out = []
-    for w, h in SIZES:
-        p = Phone(b, site, state(log=HIST, active=active()), size=(w, h))
+    for w, h, px in [(*z, 0) for z in SIZES] + [(w, h, x) for w, h in ((320, 568), (375, 667), (390, 844), (844, 390)) for x in (20, 23, 53)]:
+        if px: text_size(site, px)
+        p = Phone(b, site, state(log=HIST, active=active(), text='phone' if px else ''), size=(w, h))
         for v in ('', 'home', 'a', 'b', 'progress', 'settings'):
             if v: p.go(v)
             if v in ('home', 'a', 'b'): p.js("document.querySelectorAll('.st:not(.on)').forEach(b=>b.click())"); p.wait(400)
             if v == 'a': p.tap('[data-ed="box-squat"]', 500)
-            out += [f'{w}x{h} {v or "front"}: {x}' for x in p.js("""v=>{const r=document.querySelector(v?'#sheet':'#home'),o=[];if(r.scrollWidth>r.clientWidth)o.push('scrolls sideways');
+            out += [f'{w}x{h} text {px} {v or "front"}: {x}' for x in p.js("""v=>{const r=document.querySelector(v?'#sheet':'#home'),o=[];if(r.scrollWidth>r.clientWidth)o.push('scrolls sideways');
               r.querySelectorAll('button,h1,h2,h3,p,b,span,small').forEach(e=>{const b=e.getBoundingClientRect();if(!b.width||e.closest('[inert] ,.pick,.th')||(e.closest('.demo,.edit')&&!e.closest('.ed .edit')))return;if(b.left<-1||b.right>innerWidth+1)o.push('off side '+e.textContent.slice(0,20));
-                if(e.scrollWidth>e.clientWidth+2&&getComputedStyle(e).display!=='inline'&&getComputedStyle(e).overflow!=='visible')o.push('cut '+e.textContent.slice(0,20));if(e.tagName==='BUTTON'&&(b.height<43.5||b.width<43.5))o.push('small '+(e.getAttribute('aria-label')||e.textContent)+` ${b.width}x${b.height}`)});r.querySelectorAll('.ed .stp label').forEach(e=>{const g=document.createRange();g.selectNodeContents(e);if(g.getBoundingClientRect().right>e.nextElementSibling.getBoundingClientRect().left)o.push('under a button '+e.textContent)});return o}""", v)]
+                if(e.scrollWidth>e.clientWidth+2&&getComputedStyle(e).display!=='inline'&&getComputedStyle(e).overflow!=='visible')o.push('cut '+e.textContent.slice(0,20));if(e.tagName==='BUTTON'&&(b.height<43.5||b.width<43.5))o.push('small '+(e.getAttribute('aria-label')||e.textContent)+` ${b.width}x${b.height}`)});r.querySelectorAll('.ed .stp label').forEach(e=>{const g=document.createRange();g.selectNodeContents(e);const t=g.getBoundingClientRect(),n=e.nextElementSibling.getBoundingClientRect();if(t.right>n.left&&t.bottom>n.top)o.push('under a button '+e.textContent)});return o}""", v)]
             if v: p.back()
         eq(p.errors, []); p.close()
     eq(out, [])
+
+# The iPhone gives web apps its text size through one system font; stand in for it.
+def text_size(site, px): site.edits['styles.css'] = lambda s: s + '.sys{font-size:%spx!important}' % px
+SIZED = "()=>['body','.wk header','.row .e','.row b','.top small','.sheetp'].map(s=>s==='.sheetp'?document.querySelector('.sec>p'):document.querySelector(s)).filter(Boolean).map(e=>parseFloat(getComputedStyle(e).fontSize))"
+@test('text size: Match iPhone follows the phone, Standard puts it back')
+def _(b, site):
+    for motion in ('reduce', 'no-preference'):
+        text_size(site, 23); p = Phone(b, site, motion=motion); p.wait(2700 if motion != 'reduce' else 0); p.go('settings'); std = p.js(SIZED); eq(std[0], 17, 'untouched until he asks')
+        p.tap('[data-text-set="phone"]', 300); big = p.js(SIZED); assert all(abs(y / x - 23 / 17) < .01 for x, y in zip(std, big)), (std, big); eq(p.s['text'], 'phone'); p.open(); p.go('settings'); eq(p.js(SIZED), big, 'after reopening')
+        p.js("document.head.insertAdjacentHTML('beforeend','<style>.sys{font-size:19px!important}</style>')"); p.resume(); assert abs(p.js(SIZED)[1] - 19) < .01, 'changed in iPhone Settings while away'
+        p.tap('[data-text-set=""]', 300); eq(p.js(SIZED), std); eq(p.s['text'], ''); eq(p.errors, []); p.close()
+
+@test('text size: a laptop, or a phone set smaller, never shrinks it')
+def _(b, site):
+    text_size(site, 13); p = Phone(b, site, state(text='phone')); eq(p.js(SIZED)[0], 17); return p
 
 @test('phone: no box is small enough to make the iPhone zoom in')
 def _(b, site):
@@ -541,6 +559,7 @@ with sync_playwright() as pw:
         for name, fn, only in TESTS:
             if A.k not in name or (only and only != eng): continue
             site = Site(ROOT); site.polite = eng == 'webkit'; n += 1
+            guard = threading.Timer(600, lambda: (print('  STALLED', name, flush=True), os._exit(2))); guard.daemon = True; guard.start()
             try:
                 p = fn(b, site)
                 if p: assert not p.errors, p.errors; p.close()
@@ -548,6 +567,6 @@ with sync_playwright() as pw:
             except Exception as e:
                 bad += 1; m = str(e).split('\nCall log')[0].strip().replace('\n', ' ')[:230] or traceback.format_exc()[-200:]; print('  FAIL', name, '|', m, flush=True)
                 for c in b.contexts: c.close()
-            site.close()
+            guard.cancel(); site.close()
         fails += bad; print(f'  {n - bad} of {n} passed'); b.close()
 sys.exit(1 if fails else 0)

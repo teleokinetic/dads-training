@@ -11,7 +11,7 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.2,.9,.25,1)';
 
 /* ---- state ---- */
-const fresh = () => ({ v: 1, log: [], goals: {}, theme: '', active: null, parked: {} });
+const fresh = () => ({ v: 1, log: [], goals: {}, theme: '', text: '', active: null, parked: {} });
 const num = (x) => typeof x === 'number' && Number.isFinite(x), obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
@@ -28,7 +28,7 @@ function tidy(o) {
   const session = (a) => { if (a == null) return null; if (obj(a) && typeof a.day === 'string' && num(a.last) && obj(a.moves) && Object.values(a.moves).every((m) => obj(m) && Array.isArray(m.r))) return a; lost++; return null; };
   const active = session(o.active); for (const k in obj(o.parked) ? o.parked : {}) { const a = session(o.parked[k]); if (a) parked[a.day] = a; }
   for (const k in obj(o.goals) ? o.goals : {}) if (Number.isInteger(o.goals[k]) && o.goals[k] >= 0) goals[k] = o.goals[k];
-  return { lost, s: { ...fresh(), ...rest, log, goals, active, parked, theme: o.theme === 'light' || o.theme === 'dark' ? o.theme : '' } };
+  return { lost, s: { ...fresh(), ...rest, log, goals, active, parked, theme: o.theme === 'light' || o.theme === 'dark' ? o.theme : '', text: o.text === 'phone' ? 'phone' : '' } };
 }
 const parse = (t) => { try { return tidy(JSON.parse(t)); } catch (e) { return null; } };
 const badOnes = () => { try { const b = JSON.parse(read(KEY + '-bad')); return Array.isArray(b) ? b : []; } catch (e) { return []; } };
@@ -242,6 +242,7 @@ const goalHTML = (g) => { const top = g.steps.length - 1, n = Math.min(S.goals[g
 function drawSettings() {
   $('#sheet').innerHTML = `<div class="wrap"><div class="bar"><div class="r"><button class="round" data-back aria-label="Close">${ic('down')}</button><h2>Settings</h2></div></div>
     <div class="sec" style="margin-top:6px"><h3>Appearance</h3><div class="sg">${[['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-theme-set="${v}" class="${S.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="sec"><h3>Text size</h3><p>Match iPhone uses the size set in your iPhone’s Settings, under Display &amp; Brightness, Text Size.</p><div class="sg two">${[['', 'Standard'], ['phone', 'Match iPhone']].map(([v, l]) => `<button data-text-set="${v}" class="${S.text === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="sec"><h3>Backup</h3><p>Everything is saved on this phone only. Copy a backup now and then and text it to Tanner.</p><div class="rows" style="margin:0"><button class="row" data-copy><b>Copy a backup</b></button><button class="row" data-paste><b>Restore from a backup</b></button></div><div id="pasted" hidden style="margin-top:12px"><textarea id="bk" rows="4" aria-label="Paste the backup here" placeholder="Paste the backup here" style="width:100%;border:2px solid var(--line);border-radius:16px;background:var(--card);color:inherit;font:inherit;font-size:16px;padding:12px"></textarea><button class="big full" data-restore style="margin-top:8px">Restore</button></div></div>
     <p class="quiet" style="text-align:center">Version ${VERSION}</p></div>`;
 }
@@ -264,7 +265,12 @@ function go(v, push = true) {
 const route = () => { const h = location.hash.slice(1).replace('more', 'settings'); go(DAYS[h] || h === 'progress' || h === 'settings' ? h : '', false); };
 addEventListener('popstate', () => { if (Date.now() - leaving < 1000) { leaving = 0; if (next) put(next, 'pushState'); next = ''; } else route(); });
 function toast(m, ms = 2600) { const e = $('#toast'); e.textContent = m; e.style.width = ms > 2600 ? 'max-content' : ''; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), ms); }
-const paint = () => { if (S.theme) document.documentElement.dataset.theme = S.theme; else delete document.documentElement.dataset.theme; };
+function paint() {
+  const r = document.documentElement; if (S.theme) r.dataset.theme = S.theme; else delete r.dataset.theme;
+  // Text size: as designed, or the iPhone's own (17 is its normal size), up to half as big again.
+  let t = 1; if (S.text === 'phone') { const e = document.createElement('i'); e.className = 'sys'; document.body.append(e); t = Math.min(1.5, Math.max(1, parseFloat(getComputedStyle(e).fontSize) / 17 || 1)); e.remove(); }
+  r.style.setProperty('--t', t); r.style.setProperty('--h', 1 + (t - 1) * .5); r.classList.toggle('larger', t > 1.15);
+}
 
 function finish() {
   if ($('.fin')) return; const a = S.active; if (!anyDone(a)) { toast('Tap a set first'); return; }
@@ -291,6 +297,7 @@ document.addEventListener('click', (ev) => {
   else if (d.goal) { const p = $('#p-' + d.goal), on = !p.classList.contains('on'); $$('.pick.on').forEach((x) => { x.classList.remove('on'); x.firstElementChild.inert = true; }); p.classList.toggle('on', on); p.firstElementChild.inert = !on; b.setAttribute('aria-expanded', on); }
   else if (d.pick) { const [id, i] = d.pick.split(':'), g = PROGRAM.goals.find((x) => x.id === id), p = $('#p-' + id), t = document.createElement('div'); S.goals[id] = +i; save(); t.innerHTML = goalHTML(g); const old = p.previousElementSibling; old.innerHTML = t.firstElementChild.innerHTML; $$('button', p).forEach((x, j) => x.classList.toggle('on', j === +i)); setTimeout(() => { p.classList.remove('on'); p.firstElementChild.inert = true; }, 260); }
   else if ('themeSet' in d) { S.theme = d.themeSet; paint(); save(); $$('[data-theme-set]').forEach((x) => x.classList.toggle('on', x === b)); }
+  else if ('textSet' in d) { S.text = d.textSet; paint(); save(); $$('[data-text-set]').forEach((x) => x.classList.toggle('on', x === b)); }
   else if ('copy' in d) navigator.clipboard.writeText(JSON.stringify(badOnes().length ? { ...S, unreadable: badOnes() } : S)).then(() => toast('Copied. Paste it in a text to Tanner.'), () => toast('Copying was blocked here'));
   else if ('paste' in d) { $('#pasted').hidden = false; $('#bk').focus(); }
   else if ('restore' in d) { try { const t = $('#bk').value.replace(/[“”„]/g, '"').replace(/\u00a0/g, ' '), n = tidy(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); if (!n || n.lost) throw 0; write(KEY + '-before', JSON.stringify(S)); S = n.s; sweep(); const ok = save(); keepGood(); paint(); go(''); if (ok) toast('Restored'); else unsaved(); } catch (e) { toast('That doesn’t look like a backup'); } }
@@ -347,7 +354,7 @@ function sample() {
   S.log.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
 }
 
-drawHome();
+paint(); drawHome();
 if (location.hash.length > 1) route();
 let greeted = false; try { greeted = sessionStorage.getItem('dad-hi') === '1'; sessionStorage.setItem('dad-hi', '1'); } catch (e) {}
 if (!greeted && !view) splash();
@@ -359,6 +366,7 @@ const idle = () => !view && !$('.fin') && !$('.splash');
 // move on, an open clip plays again, and a new version loads if he's on home.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
+  paint();   // he may have just changed the iPhone's text size
   if (sweep().includes(view)) go(''); else if (!view && !$('.splash')) drawHome();
   const v = $('.mv.show video'); if (v && view && v.paused && !v.controls) v.play().catch(() => {});
   if (!reg) return;

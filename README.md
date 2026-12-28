@@ -19,8 +19,9 @@ A phone workout app: a short home routine and two gym days. Static web app, no b
 
 ## Saved shape
 
-`{ v, log: [{ d: 'YYYY-MM-DD', day: 'home'|'a'|'b', moves: { id: { r: [reps…], w?: lb } } }], goals: { id: 0–3 }, theme, active, parked }`
+`{ v, log: [{ d: 'YYYY-MM-DD', day: 'home'|'a'|'b', moves: { id: { r: [reps…], w?: lb } } }], goals: { id: 0–3 }, theme, text, active, parked }`
 
+- `text` is `phone` when Text size is set to Match iPhone. The size comes from the `-apple-system-body` font (17 is normal) and is capped at 1.5 times. In `styles.css`, write new font sizes as `calc(16px*var(--t))`, or `var(--h)` for headings and numbers.
 - `active` is the session on screen: `{ day, d: day started, last: time of last tap, moves: { id: { w, n, r } } }`. `parked` holds any other open sessions, by day. Data from 1.0.0 has no `parked` or `d` and opens as it is.
 - `dad-state-v1-good`: automatic last good copy, written at launch and after every finished session. Used if the main one can't be read.
 - `dad-state-v1-bad`: the last three unreadable copies. "Copy a backup" includes them.
