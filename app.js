@@ -3,7 +3,7 @@
    KEY-good is the last good copy, KEY-bad holds anything unreadable, and
    KEY-before is what a restore replaced. */
 {
-const VERSION = '1.3.0', KEY = 'dad-state-v1';
+const VERSION = '1.4.0', KEY = 'dad-state-v1';
 const PREVIEW = !/github\.io$|^localhost$|tannerholman/.test(location.hostname);
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt() + ';');
@@ -25,7 +25,7 @@ function tidy(o) {
     for (const id in l.moves) { const e = l.moves[id]; if (obj(e) && Array.isArray(e.r) && e.r.length && e.r.every(num) && (e.w == null || num(e.w))) moves[id] = e; else bad++; }
     lost += bad; if (!bad || Object.keys(moves).length) log.push({ ...l, moves });
   }
-  const session = (a) => { if (a == null) return null; if (obj(a) && typeof a.day === 'string' && num(a.last) && obj(a.moves) && Object.values(a.moves).every((m) => obj(m) && Array.isArray(m.r))) return a; lost++; return null; };
+  const session = (a) => { if (a == null) return null; if (obj(a) && typeof a.day === 'string' && num(a.last) && obj(a.moves) && Object.values(a.moves).every((m) => obj(m) && Array.isArray(m.r))) { if (a.on && !/^\d{4}-\d\d-\d\d$/.test(a.on)) delete a.on; return a; } lost++; return null; };
   const active = session(o.active); for (const k in obj(o.parked) ? o.parked : {}) { const a = session(o.parked[k]); if (a) parked[a.day] = a; }
   for (const k in obj(o.goals) ? o.goals : {}) if (Number.isInteger(o.goals[k]) && o.goals[k] >= 0) goals[k] = o.goals[k];
   return { lost, s: { ...fresh(), ...rest, log, goals, active, parked, theme: o.theme === 'light' || o.theme === 'dark' ? o.theme : '', text: o.text === 'phone' ? 'phone' : '' } };
@@ -42,7 +42,7 @@ function load() {
   note = best ? 'Your history had a problem. The last good copy is back.' : 'Your history couldn’t be read. A copy is kept. Text Tanner.';
   const s = best ? best.s : fresh(); write(KEY, JSON.stringify(s)); return s;
 }
-let S = load(), stored = true;
+let S = load(), stored = true; delete S.names;
 const save = () => { const ok = write(KEY, JSON.stringify(S)); if (!ok && stored) unsaved(); stored = ok; return ok; };
 const unsaved = () => toast('This browser isn’t saving. Copy a backup in Settings.', 5000);
 const keepGood = () => { if (S.log.length || Object.keys(S.goals).length) write(KEY + '-good', JSON.stringify(S)); };
@@ -52,6 +52,9 @@ const day0 = (s) => { const [y, m, d] = s.split('-').map(Number); return new Dat
 const plus = (d, n) => { d = new Date(d); d.setDate(d.getDate() + n); return d; };
 const monday = (d) => plus(d, -((new Date(d).getDay() + 6) % 7));
 const today = () => iso(Date.now());
+const dayName = (d) => d === today() ? 'Today' : d === iso(plus(Date.now(), -1)) ? 'Yesterday' : day0(d).toLocaleDateString(undefined, { weekday: 'long' });
+// The last week as buttons, newest first.
+const dayPick = (from, on) => `<div class="dp">${[0, 1, 2, 3, 4, 5, 6].slice(from).map((n) => iso(plus(Date.now(), -n))).map((d) => `<button data-day="${d}" class="${d === on ? 'on' : ''}" aria-pressed="${d === on}"><b>${dayName(d)}</b><small>${day0(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></button>`).join('')}</div>`;
 // Three kinds of day: the home routine, cardio, and everything else is gym.
 const DAYS = PROGRAM.days, kind = (k) => k === 'home' || k === 'cardio' ? k : 'gym', isGym = (k) => kind(k) === 'gym';
 const unitOf = (m) => m.unit || 'reps';
@@ -67,11 +70,14 @@ const anyDone = (a) => a && Object.values(a.moves).some((m) => m.r.some((x) => x
 // One session can be open per day of the program. The one on screen is
 // S.active; the others wait in S.parked until he finishes them.
 const sessions = () => [S.active, ...Object.values(S.parked)].filter(Boolean);
-const dayOf = (a) => a.d || iso(a.last);
+// on: a day he picked himself, for something he forgot to log. d: the day of his first tap.
+const dayOf = (a) => a.on || a.d || iso(a.last);
+let missed = '';
 function begin(day) {
   if (S.active && S.active.day !== day) { S.parked[S.active.day] = S.active; S.active = null; }
   const a = S.active ||= S.parked[day] || { day, last: Date.now(), moves: {} }; delete S.parked[day];
-  if (anyDone(a)) a.d = dayOf(a);
+  if (!anyDone(a)) { delete a.on; if (missed) a.on = missed; } else if (!a.on) a.d = dayOf(a);
+  missed = '';
   // The program may have changed since he opened this one: fill in what's new.
   for (const m of DAYS[day].moves) {
     const x = a.moves[m.id], p = lastOf(m.id);
@@ -100,7 +106,7 @@ sweep(); keepGood();
 
 /* ---- drawings ---- */
 const I = { down: 'M6 9l6 6 6-6', right: 'M9 5l7 7-7 7', check: 'M5 12.5l4.5 4.5L19 7.5', minus: 'M5 12h14', plus: 'M12 5v14M5 12h14',
-  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5', home: 'M4 11.500L12 5l8 6.500M6.500 10v9h11v-9', chart: 'M5 19V11M12 19V5M19 19v-6', cardio: 'M3 12h4l3-7 4.500 14 3-7H21', gym: 'M8 12h8M8 7v10M16 7v10M4.500 9.500v5M19.500 9.500v5' };
+  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5', cal: 'M5 7h14v12H5zM5 11h14M9 4.500V8M15 4.500V8', home: 'M4 11.500L12 5l8 6.500M6.500 10v9h11v-9', chart: 'M5 19V11M12 19V5M19 19v-6', cardio: 'M3 12h4l3-7 4.500 14 3-7H21', gym: 'M8 12h8M8 7v10M16 7v10M4.500 9.500v5M19.500 9.500v5' };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 // An original gator, facing the day's name. Body first, then jaw, teeth,
 // legs, and the ridge running back along his tail.
@@ -135,8 +141,19 @@ function drawHome() {
     <button class="hero" data-go="${k}">${scene()}${gator()}<div class="tx"><small>${label}</small><h2>${esc(DAYS[k].name)}</h2><small>${esc(DAYS[k].sub)}</small></div><span class="go">${open.includes(k) ? 'Continue' : 'Start'}</span></button>
     <div class="rows">${order.map(row).join('')}</div>
     <button class="wk" data-go="progress"><span class="hd"><b>This week</b><span>Progress${ic('right')}</span></span><span class="days">${[...'MTWTFSS'].map((c, i) => { const d = iso(plus(mon, i)); return `<span class="${d === today() ? 't' : ''}">${c}${mark(d)}</span>`; }).join('')}</span>${legend(true)}</button>
+    <button class="quiet miss" data-go="missed">Forgot to log something?</button>
     ${PREVIEW ? `<button class="quiet" data-sample>${S.sample ? 'Preview: clear the sample weeks' : 'Preview: fill in sample weeks'}</button>` : ''}
   </div>`;
+}
+
+/* ---- something he forgot ---- */
+let missDay = '';
+function drawMissed() {
+  if (!missDay || missDay >= today() || missDay < iso(plus(Date.now(), -6))) missDay = iso(plus(Date.now(), -1));
+  const ks = Object.keys(DAYS), order = [...ks.filter((x) => !isGym(x)), ...ks.filter(isGym)];
+  $('#sheet').innerHTML = `<div class="wrap"><div class="bar"><div class="r"><button class="round" data-back aria-label="Close">${ic('down')}</button><h2>Add a missed day</h2></div></div>
+    <div class="sec" style="margin-top:6px"><h3>Which day?</h3>${dayPick(1, missDay)}</div>
+    <div class="sec"><h3>What did you do?</h3><div class="rows" style="margin:0">${order.map((x) => `<button class="row" data-miss="${x}"><span class="dot">${ic(kind(x))}</span><span><b>${esc(DAYS[x].name)}</b>${isGym(x) ? `<span class="d">${esc(DAYS[x].sub)}</span>` : ''}</span><span class="e">${ic('right')}</span></button>`).join('')}</div></div></div>`;
 }
 
 /* ---- a session ---- */
@@ -152,9 +169,13 @@ const stepper = (m, f, label, v) => `<div class="stp"><label for="i-${m.id}-${f}
 const cardioHTML = (m) => { const a = S.active.moves[m.id], x = a.r[0], v = x ?? a.n, b = (n) => `<button class="pm" data-step="${m.id}:n:${n}" aria-label="${n < 0 ? 'Less' : 'More'} time, ${esc(m.name)}">${ic(n < 0 ? 'minus' : 'plus')}</button>`;
   return `${b(-1)}<button class="st log${x != null ? ' on' : ''}" data-set="${m.id}:0" aria-pressed="${x != null}" aria-label="Log ${v} min">${ic('check')}<em>Log</em><span>${fmt(v)}</span><small>min</small></button>${b(1)}`; };
 const was = (m) => { const e = lastOf(m.id); return e ? `Last time ${fmt(e.r[0])} min` : ''; };
+// Which day this session counts for. Tap it to move the whole session.
+const whenHTML = () => { const d = anyDone(S.active) || S.active.on ? dayOf(S.active) : today(); return `<div class="when"><button class="wb${d === today() ? '' : ' past'}" data-when aria-expanded="false">${ic('cal')}<span>${dayName(d)}</span>${ic('down')}</button><div class="wp"><div inert>${dayPick(0, d)}</div></div></div>`; };
+function setDay(d) { const a = S.active; if (d === today()) { delete a.on; if (anyDone(a)) a.d = d; } else a.on = d; a.last = Date.now(); save(); $('.when').outerHTML = whenHTML(); }
 function drawDay(day) {
   const D = DAYS[day], a = S.active, cardio = day === 'cardio';
   $('#sheet').innerHTML = `<div class="wrap"><div class="bar"><div class="r"><button class="round" data-back aria-label="Close">${ic('down')}</button><h2>${esc(D.name)}</h2><span class="cnt"></span></div>${cardio ? '' : `<div class="trail">${D.moves.map(() => '<i></i>').join('')}</div>`}</div>
+    ${whenHTML()}
     ${D.moves.map((m) => `${m.part ? `<h3 class="part">${esc(m.part)}</h3>` : ''}<article class="mv" id="m-${m.id}"><button class="hd" data-show="${m.id}" aria-expanded="false"><span class="th${m.clip ? '' : ' no'}">${m.clip ? `<img src="clips/${m.clip}.webp" alt="" width="72" height="72"><i><svg viewBox="0 0 10 12"><path d="M1 1v10l8-5z"/></svg></i>` : ''}</span><span><h3>${esc(m.name)}</h3>${cardio ? was(m) && `<p>${was(m)}</p>` : `<p>${target(m)}</p>`}</span><span class="x">${m.clip || m.cue ? ic('down') : ''}</span></button>
       <div class="demo"><div>${m.clip ? `<div class="vid"><img src="clips/${m.clip}.jpg" alt="${esc(m.name)}, shown by a moving figure" loading="lazy"></div>` : ''}${m.cue ? `<p class="cue">${esc(m.cue)}</p>` : ''}</div></div>
       <div class="sets">${cardio ? cardioHTML(m) : setsHTML(m)}</div>
@@ -257,13 +278,70 @@ function drawProgress() {
 }
 const goalHTML = (g) => { const top = g.steps.length - 1, n = Math.min(S.goals[g.id] ?? 0, top); return `<button class="goal" data-goal="${g.id}" aria-expanded="false"><span class="g1">${esc(g.name)}</span><span class="bars">${g.steps.map((_, i) => `<i class="${i <= n ? 'on' : ''}${i === n ? ' last' : ''}"></i>`).join('')}</span><span class="now"><b>${esc(g.steps[n])}</b>${n < top ? `<span>Next: ${esc(g.steps[n + 1].replace(/^./, (c) => /^I /.test(g.steps[n + 1]) ? c : c.toLowerCase()))}</span>` : '<span>Goal reached</span>'}</span></button><div class="pick" id="p-${g.id}"><div inert>${g.steps.map((s, i) => `<button data-pick="${g.id}:${i}" class="${i === n ? 'on' : ''}">${esc(s)}</button>`).join('')}</div></div>`; };
 
+/* ---- automatic backup ----
+   After Finish, and at the next open if there was no signal, his log goes to
+   the Gym Sync script in Tanner's Google account (strength-rebuild/drive-sync),
+   which keeps it in Drive and a private repo. The address and key come from a
+   code pasted once in Settings; they live only on his phone, never in here. */
+const BK = KEY + '-backup';
+let bk = (() => { try { const b = JSON.parse(read(BK)); return obj(b) && /^https:\/\//.test(b.u) && b.k ? b : null; } catch (e) { return null; } })(), sending = null, again = false;
+const keepBk = () => write(BK, JSON.stringify(bk));
+const outgoing = () => { const { active, parked, sample, names, ...rest } = S, n = {}; for (const k in DAYS) { n[k] = { name: DAYS[k].name }; for (const m of DAYS[k].moves) n[m.id] = { name: m.name, unit: unitOf(m) }; } return { ...rest, names: { ...(obj(names) ? names : {}), ...n } }; };
+const stamp = () => { const t = JSON.stringify([S.log, S.goals]); let h = 0; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + '.' + t.length; };
+const waiting = () => !!bk && bk.sent !== stamp();
+// Two copies of his log become one: everything in either, nothing twice.
+function merge(a, b) { const left = b.map((x) => JSON.stringify(x)); for (const x of a) { const i = left.indexOf(JSON.stringify(x)); if (i >= 0) left.splice(i, 1); } return [...a, ...left.map((x) => JSON.parse(x))].sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0); }
+async function pull() {
+  const r = await (await fetch(`${bk.u}?app=dad&key=${encodeURIComponent(bk.k)}&t=${Date.now()}`, { cache: 'no-store' })).json();
+  if (!r.ok) { if (r.error === 'empty') return 0; throw r.error || 'failed'; }
+  const got = tidy(r.state); if (!got) throw 'unreadable';
+  const log = merge(S.log, got.s.log), n = log.length - S.log.length; S.log = log; S.goals = { ...got.s.goals, ...S.goals }; if (n) { save(); keepGood(); } return n;
+}
+function push(force) {
+  if (!bk || PREVIEW || (!force && !waiting())) return Promise.resolve(!!bk);
+  if (sending) { again = true; return sending; }
+  return sending = (async () => {
+    let n = 0;
+    try {
+      for (let i = 0; i < 2; i++) {
+        if (!bk.sent) n += await pull();   // first time: never write over what's already there
+        const is = stamp(), body = JSON.stringify({ app: 'dad', key: bk.k, version: VERSION, state: outgoing() });
+        const r = await (await fetch(bk.u, { method: 'POST', body, cache: 'no-store', keepalive: body.length < 6e4, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })).json();
+        if (r.ok) { bk = { ...bk, sent: is, ok: Date.now(), err: '' }; break; }
+        if (r.error !== 'behind' || i) throw r.error || 'failed';
+        n += await pull();   // the backup knows sessions this phone doesn't: take them in, then send
+      }
+    } catch (e) { bk.err = typeof e === 'string' ? e : 'offline'; }
+    sending = null; keepBk(); if (view === 'settings') drawBackup(); if (n && !view && idle()) drawHome();
+    if (again) { again = false; if (!bk.err) push(); }
+    return !bk.err;
+  })();
+}
+async function connect(code) {
+  let c = null; try { c = JSON.parse(atob(code.replace(/\s+/g, '').replace(/^GS1\./, ''))); } catch (e) {}
+  if (!obj(c) || !/^https:\/\//.test(c.u) || !c.k || c.a !== 'dad') return toast('That isn’t the code for this app');
+  const old = bk; bk = { u: c.u, k: c.k }; toast('Connecting…', 9000);
+  try { const n = await pull(); if (!await push(true)) throw bk.err; toast(n ? `Backup is on. ${n} ${n === 1 ? 'session' : 'sessions'} brought back.` : 'Backup is on', 4000); }
+  catch (e) { const bad = e === 'bad-key'; if (bad) { bk = old; if (old) keepBk(); } else { bk.err = 'offline'; keepBk(); } toast(bad ? 'That code no longer works. Ask Tanner for a new one.' : 'No connection yet. It will try again by itself.', 5000); }
+  if (view === 'settings') drawBackup();
+}
+const ago = (t) => { const d = iso(t); return `${d === today() ? 'today' : d === iso(plus(Date.now(), -1)) ? 'yesterday' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; };
+const manual = () => `<div class="rows" style="margin:0"><button class="row" data-copy><b>Copy a backup</b></button><button class="row" data-paste><b>Restore from a backup</b></button></div><div id="pasted" hidden style="margin-top:12px"><textarea id="bk" rows="4" aria-label="Paste the backup here" placeholder="Paste the backup here"></textarea><button class="big full" data-restore style="margin-top:8px">Restore</button></div>`;
+const codeBox = () => `<div class="cbox"><input id="code" type="text" aria-label="Backup code" placeholder="Paste the code from Tanner" autocomplete="off" autocapitalize="off" spellcheck="false"><button data-connect>Turn on</button></div>`;
+function drawBackup() {
+  const e = $('#backup'); if (!e) return; const bad = bk && bk.err === 'bad-key';
+  e.innerHTML = bk && !bad ? `<div class="rows" style="margin:0"><div class="row"><span class="dot${bk.ok && !waiting() ? ' on' : ''}">${ic(bk.ok && !waiting() ? 'check' : 'cal')}</span><span><b>${bk.ok && !waiting() ? 'Backed up' : 'Waiting for a connection'}</b><span class="d">${bk.ok ? `Last saved ${ago(bk.ok)}` : 'It sends by itself'}</span></span></div></div>`
+    : `<p>${bad ? 'The backup code stopped working. Ask Tanner for a new one.' : 'Everything is saved on this phone only. Turn on the backup and it saves itself after every session.'}</p>${codeBox()}<details><summary>Back up by hand</summary>${manual()}</details>`;
+}
+
 /* ---- settings ---- */
 function drawSettings() {
   $('#sheet').innerHTML = `<div class="wrap"><div class="bar"><div class="r"><button class="round" data-back aria-label="Close">${ic('down')}</button><h2>Settings</h2></div></div>
     <div class="sec" style="margin-top:6px"><h3>Appearance</h3><div class="sg">${[['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button data-theme-set="${v}" class="${S.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="sec"><h3>Text size</h3><p>Match iPhone uses the size set in your iPhone’s Settings, under Display &amp; Brightness, Text Size.</p><div class="sg two">${[['', 'Standard'], ['phone', 'Match iPhone']].map(([v, l]) => `<button data-text-set="${v}" class="${S.text === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="sec"><h3>Backup</h3><p>Everything is saved on this phone only. Copy a backup now and then and text it to Tanner.</p><div class="rows" style="margin:0"><button class="row" data-copy><b>Copy a backup</b></button><button class="row" data-paste><b>Restore from a backup</b></button></div><div id="pasted" hidden style="margin-top:12px"><textarea id="bk" rows="4" aria-label="Paste the backup here" placeholder="Paste the backup here" style="width:100%;border:2px solid var(--line);border-radius:16px;background:var(--card);color:inherit;font:inherit;font-size:16px;padding:12px"></textarea><button class="big full" data-restore style="margin-top:8px">Restore</button></div></div>
+    <div class="sec"><h3>Backup</h3><div id="backup"></div></div>
     <p class="quiet" style="text-align:center">Version ${VERSION}</p></div>`;
+  drawBackup();
 }
 
 /* ---- moving between them ---- */
@@ -277,11 +355,11 @@ function go(v, push = true) {
   const sh = $('#sheet'); armed = 0; if (sh.contains(document.activeElement)) document.activeElement.blur();
   if (!v) { view = ''; document.body.classList.remove('open'); sh.style.transform = ''; sh.inert = true; sh.setAttribute('aria-hidden', 'true'); $('#home').inert = false; $$('video', sh).forEach((x) => { x.pause(); setTimeout(() => stop(x), 600); }); drawHome(); if (push) leave(); return; }
   $$('video', sh).forEach(stop);
-  if (DAYS[v]) { begin(v); drawDay(v); DAYS[v].moves.forEach((m) => m.clip && setTimeout(() => clipURL(m.clip), 700)); } else if (v === 'progress') drawProgress(); else drawSettings();
+  if (DAYS[v]) { begin(v); drawDay(v); DAYS[v].moves.forEach((m) => m.clip && setTimeout(() => clipURL(m.clip), 700)); } else if (v === 'progress') drawProgress(); else if (v === 'missed') drawMissed(); else drawSettings();
   view = v; sh.scrollTop = 0; sh.inert = false; sh.setAttribute('aria-hidden', 'false'); $('#home').inert = true; void sh.offsetWidth; document.body.classList.add('open');
   if (push) enter(v);
 }
-const route = () => { const h = location.hash.slice(1).replace('more', 'settings'); go(DAYS[h] || h === 'progress' || h === 'settings' ? h : '', false); };
+const route = () => { const h = location.hash.slice(1).replace('more', 'settings'); go(DAYS[h] || h === 'progress' || h === 'settings' || h === 'missed' ? h : '', false); };
 addEventListener('popstate', () => { if (Date.now() - leaving < 1000) { leaving = 0; if (next) put(next, 'pushState'); next = ''; } else route(); });
 function toast(m, ms = 2600) { const e = $('#toast'); e.textContent = m; e.style.width = ms > 2600 ? 'max-content' : ''; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), ms); }
 function paint() {
@@ -293,11 +371,11 @@ function paint() {
 
 function finish() {
   if ($('.fin')) return; const a = S.active; if (!anyDone(a)) { toast(a && a.day === 'cardio' ? 'Tap Log first' : 'Tap a set first'); return; }
-  const w = kind(a.day), ref = day0(dayOf(a)), mins = minutes([{ moves: Object.fromEntries(Object.entries(a.moves).map(([k, m]) => [k, { r: m.r }])) }]), ok = commit(a), n = weekCount(w, ref), gym = w === 'gym', goal = gym ? PROGRAM.gymGoal : PROGRAM.homeGoal, wk = minutes(inWeek('cardio', ref));
-  const said = w === 'cardio' ? `${fmt(mins)} ${mins === 1 ? 'minute' : 'minutes'} of cardio${wk > mins ? `, ${fmt(wk)} this week` : ''}` : n >= goal ? `${gym ? 'Both gym days' : 'Home routine'} done this week. Go Gators.` : `${n} of ${goal} ${gym ? 'gym' : 'home'} days this week`;
+  const w = kind(a.day), ref = day0(dayOf(a)), mins = minutes([{ moves: Object.fromEntries(Object.entries(a.moves).map(([k, m]) => [k, { r: m.r }])) }]), ok = commit(a), n = weekCount(w, ref), gym = w === 'gym', goal = gym ? PROGRAM.gymGoal : PROGRAM.homeGoal, wk = minutes(inWeek('cardio', ref)), past = dayOf(a) !== today(), week = iso(ref) >= iso(monday(Date.now())) ? 'this week' : 'that week';
+  const said = w === 'cardio' ? `${fmt(mins)} ${mins === 1 ? 'minute' : 'minutes'} of cardio${wk > mins ? `, ${fmt(wk)} ${week}` : ''}` : n >= goal ? `${gym ? 'Both gym days' : 'Home routine'} done ${week}. Go Gators.` : `${n} of ${goal} ${gym ? 'gym' : 'home'} days ${week}`;
   const e = document.createElement('div'); e.className = 'fin'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', 'Session saved');
-  e.innerHTML = `${scene()}${gator('grow')}<div class="words"><h2>Nice work, ${esc(PROGRAM.who)}</h2><p>${said}</p></div><button>Done</button>`;
-  document.body.append(e); $('#sheet').inert = true; leave(); if (!ok) unsaved(); const b = $('button', e), t0 = Date.now(); b.focus({ preventScroll: true });
+  e.innerHTML = `${scene()}${gator('grow')}<div class="words"><h2>Nice work, ${esc(PROGRAM.who)}</h2><p>${past ? `Saved for ${dayName(dayOf(a)).replace('Yesterday', 'yesterday')}.<br>` : ''}${said}</p></div><button>Done</button>`;
+  document.body.append(e); $('#sheet').inert = true; leave(); if (!ok) unsaved(); push(); const b = $('button', e), t0 = Date.now(); b.focus({ preventScroll: true });
   // The second half of a double tap on Finish lands here: let it pass.
   b.onclick = () => { if (Date.now() - t0 < 600) return; go(''); e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm() ? 1 : 280, fill: 'forwards' }).onfinish = () => e.remove(); };
 }
@@ -315,21 +393,25 @@ const nudgeBy = (id, f, by) => { const v = change(id, f, (S.active.moves[id][f] 
   document.addEventListener('click', (e) => { if (held && e.target.closest('.pm')) { e.stopImmediatePropagation(); held = false; } }, true); }
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.go) go(d.go);
+  if (d.go) { if (d.go === 'missed') missDay = ''; go(d.go); }
+  else if (d.miss) { const a = sessions().find((x) => x.day === d.miss); if (anyDone(a)) toast(`You have ${DAYS[d.miss].name} open. Finish that first.`, 4000); else { missed = missDay; go(d.miss); } }
+  else if (d.day) { if (view === 'missed') { missDay = d.day; $$('.dp button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); } else setDay(d.day); }
+  else if ('when' in d) { const w = b.parentElement, on = w.classList.toggle('open'); b.setAttribute('aria-expanded', on); $('.wp>div', w).inert = !on; }
   else if ('back' in d) go('');
   else if (d.set) { const [id, i] = d.set.split(':'); tapSet(id, +i); }
   else if (d.show) show(d.show);
   else if (d.ed) { const c = $('#m-' + d.ed); edit(c.classList.contains('ed') ? null : c); }
   else if (d.step) { const [id, f, s] = d.step.split(':'), m = find(id), a = S.active.moves[id], k = f === 'w' ? m.step || 5 : m.unit === 'sec' || m.unit === 'steps' ? 5 : 1; nudgeBy(id, f, s * k); }
+  else if ('connect' in d) connect($('#code').value);
   else if ('finish' in d) finish();
   else if ('drop' in d) { const gap = Date.now() - armed; if (!anyDone(S.active) || (gap > 500 && gap < 4000)) { S.active = null; save(); go(''); } else if (gap >= 4000) { armed = Date.now(); b.textContent = 'Tap again to discard'; setTimeout(() => { b.textContent = 'Discard this session'; }, 4000); } }
   else if (d.goal) { const p = $('#p-' + d.goal), on = !p.classList.contains('on'); $$('.pick.on').forEach((x) => { x.classList.remove('on'); x.firstElementChild.inert = true; }); p.classList.toggle('on', on); p.firstElementChild.inert = !on; b.setAttribute('aria-expanded', on); }
-  else if (d.pick) { const [id, i] = d.pick.split(':'), g = PROGRAM.goals.find((x) => x.id === id), p = $('#p-' + id), t = document.createElement('div'); S.goals[id] = +i; save(); t.innerHTML = goalHTML(g); const old = p.previousElementSibling; old.innerHTML = t.firstElementChild.innerHTML; $$('button', p).forEach((x, j) => x.classList.toggle('on', j === +i)); setTimeout(() => { p.classList.remove('on'); p.firstElementChild.inert = true; }, 260); }
+  else if (d.pick) { const [id, i] = d.pick.split(':'), g = PROGRAM.goals.find((x) => x.id === id), p = $('#p-' + id), t = document.createElement('div'); S.goals[id] = +i; save(); push(); t.innerHTML = goalHTML(g); const old = p.previousElementSibling; old.innerHTML = t.firstElementChild.innerHTML; $$('button', p).forEach((x, j) => x.classList.toggle('on', j === +i)); setTimeout(() => { p.classList.remove('on'); p.firstElementChild.inert = true; }, 260); }
   else if ('themeSet' in d) { S.theme = d.themeSet; paint(); save(); $$('[data-theme-set]').forEach((x) => x.classList.toggle('on', x === b)); }
   else if ('textSet' in d) { S.text = d.textSet; paint(); save(); $$('[data-text-set]').forEach((x) => x.classList.toggle('on', x === b)); }
   else if ('copy' in d) navigator.clipboard.writeText(JSON.stringify(badOnes().length ? { ...S, unreadable: badOnes() } : S)).then(() => toast('Copied. Paste it in a text to Tanner.'), () => toast('Copying was blocked here'));
   else if ('paste' in d) { $('#pasted').hidden = false; $('#bk').focus(); }
-  else if ('restore' in d) { try { const t = $('#bk').value.replace(/[“”„]/g, '"').replace(/\u00a0/g, ' '), n = tidy(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); if (!n || n.lost) throw 0; write(KEY + '-before', JSON.stringify(S)); S = n.s; sweep(); const ok = save(); keepGood(); paint(); go(''); if (ok) toast('Restored'); else unsaved(); } catch (e) { toast('That doesn’t look like a backup'); } }
+  else if ('restore' in d) { try { const t = $('#bk').value.replace(/[“”„]/g, '"').replace(/\u00a0/g, ' '), n = tidy(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); if (!n || n.lost) throw 0; write(KEY + '-before', JSON.stringify(S)); S = n.s; sweep(); const ok = save(); keepGood(); push(); paint(); go(''); if (ok) toast('Restored'); else unsaved(); } catch (e) { toast('That doesn’t look like a backup'); } }
   else if ('sample' in d) { if (S.sample) { S = { ...fresh(), theme: S.theme }; } else sample(); save(); drawHome(); }
 });
 document.addEventListener('input', (e) => { const k = e.target.dataset.in; if (!k || !S.active) return; const [id, f] = k.split(':'), v = parseFloat(e.target.value.replace(',', '.')); if (Number.isFinite(v)) change(id, f, v); });
@@ -388,6 +470,7 @@ if (location.hash.length > 1) route();
 let greeted = false; try { greeted = sessionStorage.getItem('dad-hi') === '1'; sessionStorage.setItem('dad-hi', '1'); } catch (e) {}
 if (!greeted && !view) splash();
 if (note) toast(note, 7000);
+push().then((ok) => { if (bk && !ok && waiting() && Date.now() - (bk.ok || 0) > 14 * 864e5 && bk.ok) toast('The backup hasn’t gone through in two weeks. Tell Tanner.', 6000); });
 try { navigator.storage.persist().catch(() => {}); } catch (e) {}   // asks the phone not to clear his history when space runs low
 let reg = null, renewed = false;
 const idle = () => !view && !$('.fin') && !$('.splash');
@@ -397,6 +480,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   paint();   // he may have just changed the iPhone's text size
   if (sweep().includes(view)) go(''); else if (!view && !$('.splash')) drawHome();
+  push();
   const v = $('.mv.show video'); if (v && view && v.paused && !v.controls) v.play().catch(() => {});
   if (!reg) return;
   if (idle() && renewed) location.reload(); else if (idle() && reg.waiting) reg.waiting.postMessage('take over'); else reg.update().catch(() => {});

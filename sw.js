@@ -3,8 +3,8 @@
    the app opens without waiting for wifi and never mixes two versions. A new
    one is used only once all of it has arrived: at the next launch, or when the
    page asks ('take over') because he came back to it and is on home. */
-const CACHE = 'dad-v1.3.0';
-const CLIPS = ['turn', 'rock', 'fold', 'bal', 'box', 'machine', 'calf', 'pulldown', 'lowrow', 'incline', 'crunch', 'pushdown', 'curl', 'pull', 'step', 'highrow', 'press', 'carry', 'tread', 'climb', 'bike', 'ellip'];
+const CACHE = 'dad-v1.4.0';
+const CLIPS = ['turn', 'rock', 'fold', 'bal', 'box', 'machine', 'calf', 'pulldown', 'lowrow', 'incline', 'crunch', 'pushdown', 'curl', 'pull', 'step', 'highrow', 'press', 'carry', 'dogs', 'tread', 'climb', 'bike', 'ellip'];
 const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'program.js', 'manifest.webmanifest'];
 const REST = ['fonts/barlow-condensed-500.woff2', 'fonts/barlow-condensed-600.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', ...CLIPS.flatMap((c) => [`clips/${c}.webp`, `clips/${c}.jpg`, `clips/${c}.mp4`])];
 const get = (u) => fetch(new Request(u, { cache: 'reload' }));

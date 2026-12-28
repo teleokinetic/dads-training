@@ -3,7 +3,7 @@
 #   python3 tests/reliability.py -e webkit -k date  one engine, tests whose name has "date"
 #   python3 tests/reliability.py --root ../old      run them on another copy of the app
 # Needs: pip install playwright, playwright install webkit, and Google Chrome.
-import argparse, datetime as dt, json, os, re, sys, threading, time, traceback
+import argparse, base64, datetime as dt, json, os, re, sys, threading, time, traceback
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import Site, launch, state, REPO, KEY
@@ -162,6 +162,11 @@ def _(b, site):
     p = cardio(b, site); up = p.js("document.querySelector('.hero').dataset.go")
     for m, more in (('treadmill', ''), ('stairmaster', ', 30 this week')): p.go('cardio'); p.set(m, 0); p.tap('[data-finish]', 900); assert more in p.g.inner_text('.fin'); p.tap('.fin button', 700)
     t = flat(p.home()); assert 'Gym 0 of 2 Home 0 of 4 Cardio 30 min' in t, t; eq(p.js("document.querySelector('.hero').dataset.go"), up); p.go('progress'); eq(p.js("document.querySelector('.cw .now b').textContent"), '30'); eq(p.js("document.querySelectorAll('.lift').length"), 0); return p
+@test('cardio: a walk logs, and a second one the same day adds up')
+def _(b, site):
+    p = cardio(b, site)
+    for _ in range(2): p.go('cardio'); p.set('walk', 0); p.tap('[data-finish]', 900); p.tap('.fin button', 700)
+    eq([l['moves'] for l in p.s['log']], [{'walk': {'r': [20]}}] * 2); assert 'Cardio 40 min' in flat(p.home()) and 'Done today, 40 min' in p.home(), p.home(); return p
 @test('cardio: open beside a gym day, both survive closing the app and finish separately')
 def _(b, site):
     p = cardio(b, site); p.go('a'); p.set('box-squat', 0); p.back(); p.go('cardio'); p.set('elliptical', 0); p.back(); p.open(); assert 'Continue' in p.home() and 'In progress' in p.home()
@@ -191,6 +196,81 @@ def _(b, site):
             if v: p.back()
         eq(p.errors, []); p.close()
     eq(out, [])
+
+# ---------------------------------------------------------------- something he forgot
+def back(n): return str(dt.date.today() - dt.timedelta(days=n))
+@test('missed: yesterday\'s cardio goes under yesterday, and today is untouched')
+def _(b, site):
+    p = cardio(b, site, state(log=[L(back(9))])); p.go('missed'); eq(p.js("document.querySelector('.dp .on').dataset.day"), back(1)); p.tap('[data-miss="cardio"]', 700); assert 'Yesterday' in p.g.inner_text('.wb'); p.set('walk', 0); p.tap('[data-finish]', 900)
+    assert 'Saved for yesterday' in p.g.inner_text('.fin'); p.tap('.fin button', 700); eq([(l['d'], l['day']) for l in p.s['log']], [(back(9), 'home'), (back(1), 'cardio')]); assert 'Done today' not in p.home(); p.go('cardio'); assert 'Today' in p.g.inner_text('.wb'), 'the next one is for today'; return p
+@test('missed: any of the last six days, for every kind of session')
+def _(b, site):
+    p = cardio(b, site); want = []
+    for n, day in ((2, 'home'), (6, 'a'), (4, 'b'), (5, 'cardio')):
+        p.go('missed'); p.tap(f'[data-day="{back(n)}"]'); p.tap(f'[data-miss="{day}"]', 700); m = p.js('d=>PROGRAM.days[d].moves[0].id', day); p.set(m, 0); p.tap('[data-finish]', 900); p.tap('.fin button', 700); want.append((back(n), day))
+    eq([(l['d'], l['day']) for l in p.s['log']], sorted(want)); return p
+@test('missed: the day can be changed inside a session, before or after logging, and back to today')
+def _(b, site):
+    p = cardio(b, site); p.go('cardio'); p.set('bike', 0); p.tap('[data-when]', 500); p.tap(f'[data-day="{back(3)}"]', 300); eq(p.on('bike'), [True], 'keeps what he logged'); p.open(); p.go('cardio'); assert 'Today' not in p.g.inner_text('.wb'), 'remembered'
+    p.tap('[data-when]', 500); p.tap(f'[data-day="{back(0)}"]', 300); assert 'Today' in p.g.inner_text('.wb'); p.tap('[data-when]', 500); p.tap(f'[data-day="{back(2)}"]', 300); p.tap('[data-finish]', 900); eq([l['d'] for l in p.s['log']], [back(2)]); return p
+@test('missed: backing out leaves nothing behind, and an open session is never moved by it')
+def _(b, site):
+    p = cardio(b, site); p.go('missed'); p.tap('[data-miss="a"]', 700); p.back(); p.go('a'); assert 'Today' in p.g.inner_text('.wb'); p.set('box-squat', 0); p.back(); p.go('missed'); p.tap('[data-miss="a"]', 300); assert 'open' in p.g.inner_text('#toast'); p.back(); p.go('a'); assert 'Today' in p.g.inner_text('.wb'); p.tap('[data-finish]', 900); eq([l['d'] for l in p.s['log']], [back(0)]); return p
+@test('missed: one left open overnight still files under the day he picked; last week says that week')
+def _(b, site):
+    p = cardio(b, site, now=ny(2026, 12, 28, 21)); p.go('missed'); p.tap('[data-day="2026-12-26"]'); p.tap('[data-miss="cardio"]', 700); p.set('walk', 0); p.at(ny(2026, 12, 29, 8)); p.open(); eq([l['d'] for l in p.s['log']], ['2026-12-26'])
+    p.go('missed'); p.tap('[data-day="2026-12-27"]'); p.tap('[data-miss="home"]', 700); p.set('rock-back', 0); p.tap('[data-finish]', 900); assert 'that week' in p.g.inner_text('.fin'), p.g.inner_text('.fin'); return p
+@test('missed: nothing cut off or too small on any phone or text size')
+def _(b, site):
+    out = []
+    for w, h, px in [(*z, 0) for z in SIZES] + [(w, h, x) for w, h in ((320, 568), (390, 844)) for x in (20, 23, 53)]:
+        if px: text_size(site, px)
+        p = cardio(b, site, state(text='phone' if px else ''), size=(w, h))
+        for v in ('missed', 'a', 'settings'):
+            p.go(v)
+            if v == 'a': p.tap('[data-when]', 600)
+            out += [f'{w}x{h} text {px} {v}: {x}' for x in p.js("""()=>{const r=document.querySelector('#sheet'),o=[];if(r.scrollWidth>r.clientWidth)o.push('scrolls sideways');r.querySelectorAll('.dp button,.wb,.dp b,.dp small,.row,.row b,.cbox *').forEach(e=>{const b=e.getBoundingClientRect(),c=e.closest('button')?.getBoundingClientRect();if(!b.width)return;if(b.left<-1||b.right>innerWidth+1||(c&&(b.left<c.left-1||b.right>c.right+1||b.bottom>c.bottom+1)))o.push('sticks out '+e.textContent.slice(0,20));if(e.tagName==='BUTTON'&&(b.height<43.5||b.width<43.5))o.push('small '+e.textContent.slice(0,20))});return o}""")]
+            p.back()
+        eq(p.errors, []); p.close()
+    eq(out, [])
+
+# ---------------------------------------------------------------- automatic backup
+# Stands in for the Gym Sync script (strength-rebuild/drive-sync/Code.gs).
+CODE = lambda key='k1', app='dad': 'GS1.' + base64.b64encode(json.dumps({'u': 'https://script.google.com/macros/s/TEST/exec', 'k': key, 'a': app}).encode()).decode()
+class Drive:
+    def __init__(self, state=None): self.state, self.posts, self.down, self.key = state, [], False, 'k1'
+    def on(self, p):
+        def h(route):
+            q = route.request
+            if self.down: return route.abort()
+            if q.method == 'GET': a = {'ok': False, 'error': 'bad-key'} if f'key={self.key}&' not in q.url else {'ok': True, 'state': self.state} if self.state else {'ok': False, 'error': 'empty'}
+            else:
+                m = json.loads(q.post_data); st = m['state']
+                if m['key'] != self.key: a = {'ok': False, 'error': 'bad-key'}
+                elif self.state and len(self.state['log']) > len(st['log']): a = {'ok': False, 'error': 'behind'}
+                else: self.state = json.loads(json.dumps(st)); self.posts.append(st); a = {'ok': True}
+            route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(a))
+        p.c.route('https://script.google.com/**', h); return self
+def turn_on(p, code=None): p.go('settings'); p.g.fill('#code', code or CODE()); p.tap('[data-connect]', 900)
+@test('backup: turned on once, it saves by itself after every session')
+def _(b, site):
+    p = cardio(b, site, state(log=HIST)); d = Drive().on(p); turn_on(p); assert 'Backed up' in p.g.inner_text('#backup'), p.g.inner_text('#backup'); eq(d.state['log'], HIST); assert p.g.locator('[data-copy]').count() == 0; p.back()
+    p.go('cardio'); p.set('walk', 0); eq(len(d.posts), 1, 'nothing sent mid-session'); p.tap('[data-finish]', 1200); eq(d.state['log'], p.s['log']); eq(len(d.state['log']), 3); assert 'active' not in d.state and d.state['names']['walk']['name'] == 'Outdoor walk'
+    n = len(d.posts); p.open(); p.wait(500); eq(len(d.posts), n, 'sends nothing when nothing changed'); assert 'k1' not in json.dumps(d.state) and 'k1' not in p.raw(); return p
+@test('backup: no signal at the gym, it goes at the next open')
+def _(b, site):
+    p = cardio(b, site, state(log=HIST)); d = Drive().on(p); turn_on(p); p.back(); d.down = True; p.go('cardio'); p.set('bike', 0); p.tap('[data-finish]', 900); p.tap('.fin button', 700); eq(len(p.s['log']), 3); p.go('settings'); assert 'Waiting' in p.g.inner_text('#backup'); p.back(); eq(len(d.state['log']), 2); d.down = False; p.open(); p.wait(700); eq(len(d.state['log']), 3); return p
+@test('backup: a new phone gets his whole history back, and keeps what it had')
+def _(b, site):
+    new = [L(back(0), 'cardio', walk={'r': [20]})]
+    for mine in ([], new):
+        p = cardio(b, site, state(log=mine)); d = Drive(state(log=HIST, goals={'reach': 2})).on(p); turn_on(p); eq(p.s['log'], HIST + mine); eq(d.state['log'], HIST + mine); eq(p.s['goals'], {'reach': 2}); eq(p.errors, []); p.close()
+    p = cardio(b, site, state(log=new)); d = Drive(state(log=HIST[:1])).on(p); d.down = True; turn_on(p); p.back(); d.down = False; p.open(); p.wait(700); eq(d.state['log'], HIST[:1] + new, 'turned on without signal'); return p
+@test('backup: a wrong code changes nothing, a stopped one says so and asks for a new one')
+def _(b, site):
+    p = cardio(b, site, state(log=HIST)); d = Drive().on(p)
+    for bad in ('hello', CODE(app='sr'), CODE('nope')): turn_on(p, bad); assert p.g.locator('#code').count() == 1; eq(d.posts, []); p.back()
+    turn_on(p); p.back(); d.key = 'k2'; p.go('home'); p.set('rock-back', 0); p.tap('[data-finish]', 900); p.tap('.fin button', 700); p.go('settings'); assert 'stopped working' in p.g.inner_text('#backup'); p.back(); turn_on(p, CODE('k2')); eq(len(d.state['log']), 3); return p
 
 @test('program: every clip in the program is in the offline list, and the files exist', only='chrome')
 def _(b, site):
@@ -238,11 +318,12 @@ def _(b, site):
     p = Phone(b, site); p.go('home'); p.js("()=>{Storage.prototype.setItem = function(){ throw new DOMException('full','QuotaExceededError') }}"); p.set('rock-back', 0); p.wait(3000); p.tap('[data-finish]', 300)
     assert p.js("document.querySelector('#toast').classList.contains('on')"), 'no message'; return p
 
-def restore(p, text): p.go('settings'); p.tap('[data-paste]', 200); p.g.fill('#bk', text); p.tap('[data-restore]', 700)
+def by_hand(p): p.go('settings'); p.js("document.querySelector('#backup details').open=true")
+def restore(p, text): by_hand(p); p.tap('[data-paste]', 200); p.g.fill('#bk', text); p.tap('[data-restore]', 700)
 @test('backup: copy, wipe, restore gives everything back')
 def _(b, site):
     p = Phone(b, site, state(log=HIST, goals={'reach': 2}, theme='dark')); p.js("navigator.clipboard ? 0 : 0"); p.js("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.__c=t;return Promise.resolve()}}})")
-    p.go('settings'); p.tap('[data-copy]', 200); t = p.js('window.__c'); p.js('localStorage.clear()'); p.open(); eq(p.raw(), None); restore(p, t); eq(p.view, False); s = p.s; eq((s['log'], s['goals'], s['theme']), (HIST, {'reach': 2}, 'dark'))
+    by_hand(p); p.tap('[data-copy]', 200); t = p.js('window.__c'); p.js('localStorage.clear()'); p.open(); eq(p.raw(), None); restore(p, t); eq(p.view, False); s = p.s; eq((s['log'], s['goals'], s['theme']), (HIST, {'reach': 2}, 'dark'))
     eq(p.js('document.documentElement.dataset.theme'), 'dark', 'theme shows at once'); return p
 
 @test('backup: a text message that curled the quotes or added words still restores')
@@ -258,7 +339,7 @@ def _(b, site):
     p = Phone(b, site, state(log=HIST))
     for bad in ('nope', '{}', '[]', 'null', json.dumps(state(log=HIST))[:-40], json.dumps({'log': [{'d': '2026-12-01', 'day': 'a', 'moves': None}]}), json.dumps({'log': [{'d': '2026-12-01', 'day': 'a', 'moves': {'box-squat': {}}}]})):
         p.g.evaluate("document.querySelector('#toast').classList.remove('on')")
-        if not p.view: p.go('settings')
+        if not p.view: by_hand(p)
         p.js("document.querySelector('#pasted').hidden=false"); p.g.fill('#bk', bad); p.tap('[data-restore]', 500); eq(p.s['log'], HIST, bad[:40]); p.open()
     eq(p.errors, []); return p
 
@@ -484,7 +565,7 @@ def _(b, site):
 
 @test('phone: no box is small enough to make the iPhone zoom in')
 def _(b, site):
-    p = Phone(b, site); p.go('settings'); p.tap('[data-paste]', 200); s = p.js("[...document.querySelectorAll('input,textarea')].map(e=>parseFloat(getComputedStyle(e).fontSize))"); p.back(); p.go('a'); s += p.js("[...document.querySelectorAll('input,textarea')].map(e=>parseFloat(getComputedStyle(e).fontSize))"); assert min(s) >= 16, s; return p
+    p = Phone(b, site); by_hand(p); p.tap('[data-paste]', 200); s = p.js("[...document.querySelectorAll('input,textarea')].map(e=>parseFloat(getComputedStyle(e).fontSize))"); p.back(); p.go('a'); s += p.js("[...document.querySelectorAll('input,textarea')].map(e=>parseFloat(getComputedStyle(e).fontSize))"); assert min(s) >= 16, s; return p
 
 @test("phone: the keyboard's arrows cannot reach a closed weight box")
 def _(b, site):

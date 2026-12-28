@@ -28,7 +28,7 @@ with sync_playwright() as p:
     g.evaluate("document.querySelector('[data-go=a]').click()"); g.wait_for_timeout(200); ok('starts from last time',g.inner_text('[data-set="box-squat:0"] span')=='7' and '12.5' in g.inner_text('.val >> nth=0'))
     g.tap('[data-back]'); g.wait_for_timeout(100); g.tap('[data-go=progress]'); g.wait_for_timeout(200); g.tap('[data-goal=reach]'); g.wait_for_timeout(100); g.tap('[data-pick="reach:2"]'); g.wait_for_timeout(400); ok('goal saved',st()['goals']['reach']==2 and 'Mid-shin' in g.inner_text('[data-goal=reach]'))
     ok('no sideways scroll',g.evaluate("document.querySelector('#sheet').scrollWidth<=innerWidth"))
-    g.tap('[data-back]'); g.wait_for_timeout(100); g.tap('[data-go=settings]'); g.wait_for_timeout(150); bk=json.dumps(st()); g.tap('[data-paste]'); g.fill('#bk','nope'); g.tap('[data-restore]'); ok('bad backup refused',len(st()['log'])==2); g.fill('#bk',bk); g.tap('[data-restore]'); g.wait_for_timeout(200); ok('backup restores',len(st()['log'])==2)
+    g.tap('[data-back]'); g.wait_for_timeout(100); g.tap('[data-go=settings]'); g.wait_for_timeout(150); bk=json.dumps(st()); g.tap('#backup summary'); g.tap('[data-paste]'); g.fill('#bk','nope'); g.tap('[data-restore]'); ok('bad backup refused',len(st()['log'])==2); g.fill('#bk',bk); g.tap('[data-restore]'); g.wait_for_timeout(200); ok('backup restores',len(st()['log'])==2)
     ok('no errors '+str(er),not er)
     for w,h in((320,568),(844,390),(1280,800)):
         g.set_viewport_size({"width":w,"height":h}); g.wait_for_timeout(200); g.screenshot(path=f'w{w}.png'); print(w,g.evaluate("document.querySelector('#home').scrollWidth"))

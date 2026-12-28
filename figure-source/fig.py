@@ -1,11 +1,12 @@
 import numpy as np, ctypes
-lib=ctypes.CDLL('/home/claude/fig/r.so')
+import os
+lib=ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)),'r.so'))   # gcc -O3 -march=native -ffast-math -fopenmp -shared -fPIC r.c -o r.so -lm
 A=lambda *v:np.array(v,float)
 nz=lambda v:v/(np.linalg.norm(v)+1e-9)
 UP=A(0,1,0)
-SKIN,SHIRT,SHORT,SHOE,SOLE,CAP,DARK,WOOD,WHITE,ACC=range(10)
+SKIN,SHIRT,SHORT,SHOE,SOLE,CAP,DARK,WOOD,WHITE,ACC,GOLD,GOLDEAR,CREAM,CREAMEAR,BLUE,NOSE,BROWN=range(17)
 lin=lambda h:[(lambda c:c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4)(int(h[i:i+2],16)/255) for i in(1,3,5)]
-MATS=np.array([lin(h) for h in('#e0a27c','#2b55d0','#172a6b','#f4f6fb','#ff7a3d','#ff7a3d','#28325c','#e9b98a','#f7f9ff','#ff7a3d')],np.float32)
+MATS=np.array([lin(h) for h in('#e0a27c','#2b55d0','#172a6b','#f4f6fb','#ff7a3d','#ff7a3d','#28325c','#e9b98a','#f7f9ff','#ff7a3d','#d99a58','#c07a38','#f3e7d3','#dcb78a','#2f66e8','#2b2422','#6e4437')],np.float32)
 BG=lin('#cfdcf6')
 class S:
     def __init__(s): s.p=[]

@@ -13,8 +13,8 @@ static inline V nrm(V a){return mul(a,1.f/(len(a)+1e-9f));}
 static inline float cl(float x,float a,float b){return x<a?a:x>b?b:x;}
 // prim: 24 floats: type,mat,k, a(3),b(3),r1,r2, ax(3),ay(3),az(3) , bound c(3), R
 typedef struct{int type,mat;float k;V a,b;float r1,r2;V X,Y,Z;V c;float R;}P;
-#define MAXP 96
-#define NM 10
+#define MAXP 320
+#define NM 17
 typedef struct{int n;P p[MAXP];}Sc;
 static inline float rcone(V p,const P*q){V ba=sub(q->b,q->a);float l2=dot(ba,ba),rr=q->r1-q->r2,a2=l2-rr*rr,il2=1.f/l2;V pa=sub(p,q->a);float y=dot(pa,ba),z=y-l2;V t=sub(mul(pa,l2),mul(ba,y));float x2=dot(t,t),y2=y*y*l2,z2=z*z*l2;float k=(rr>0?1:rr<0?-1:0)*rr*rr*x2;
  if((z>0?1:-1)*a2*z2>k)return sqrtf(x2+z2)*il2-q->r2; if((y>0?1:-1)*a2*y2<k)return sqrtf(x2+y2)*il2-q->r1; return (sqrtf(x2*a2*il2)+y*rr)*il2-q->r1;}

@@ -7,7 +7,7 @@
 //   clip  file name in clips/ (clip.mp4 + clip.webp). Drop in a filmed one any time.
 //   part  a small heading above this move (optional)
 // The same id on both days is one lift: its weight carries over and it shows once in Progress.
-// The cardio page is the day called cardio: one button per machine, reps is the minutes it starts at.
+// The cardio page is the day called cardio: one button per machine or walk, reps is the minutes it starts at.
 const PROGRAM = {
   who: 'Dad',
   gymGoal: 2, homeGoal: 4,
@@ -61,6 +61,8 @@ const PROGRAM = {
         cue: 'Walk tall and don’t lean. Then switch hands.' },
     ] },
     cardio: { name: 'Cardio', sub: 'Add your minutes', moves: [
+      { id: 'walk', name: 'Outdoor walk', sets: 1, reps: 20, unit: 'min', clip: 'dogs',
+        cue: 'With or without the dogs. Walk tall, easy pace, and switch leash hands now and then.' },
       { id: 'treadmill', name: 'Treadmill', sets: 1, reps: 20, unit: 'min', clip: 'tread',
         cue: 'Walk tall and let your arms swing. Use the rail to get on and off.' },
       { id: 'stairmaster', name: 'Stairmaster', sets: 1, reps: 10, unit: 'min', clip: 'climb',

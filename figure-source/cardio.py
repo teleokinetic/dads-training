@@ -84,13 +84,58 @@ def ellip(q):
         rod(s,WHITE,L+A(0,0,z*Z),L+A(0,0,zz),.017);s.cyl(DARK,L+A(0,0,z*(Z+.01)),.030,.026,A(0,0,1),.008);rod(s,WHITE,L+A(0,0,zz),Pv+A(0,0,zz),.021);s.cyl(DARK,Pv+A(0,0,zz),.042,.026,A(0,0,1),.008)
         kn=Pv+ld*.24+A(0,0,zz);top=kn+nz(ld+A(-.42,.0,0))*.46;rod(s,WHITE,Pv+A(0,0,zz),kn,.021);rod(s,DARK,kn,top,.021);ar[k]=(kn+(top-kn)*.68+A(-.02,0,z*.004),A(-.35,-1,z*.55))
     P=A(-.01,1.262+.010*np.cos(2*ph+.6),0);f=Fig(P,ori(5,5*np.cos(ph)),ori(6,-6*np.cos(ph)),ori(2));f.draw(s,lg,ar);s.lg=lg;s.f=f;s.ar=ar;return s,f.C+f.Rc@A(.10,.05,-.03)
+def curls(s,m,c,r,R,n,cr,seed,keep=lambda p:True):
+    """a coat: small balls spread evenly over an egg, blended just enough to read as curls"""
+    for i in range(n):
+        y=1-2*(i+.5)/n;w=np.sqrt(1-y*y);a=2.39996*i+seed;p=A(w*np.cos(a),y,w*np.sin(a))
+        if keep(p): q=c+R@(p*r*.93);e=cr*(1+.18*np.sin(i*2.1+seed));s.cone(m,q,q+A(0,.001,0),e,e,cr*.55)
+def dog(s,q,x,z,k,n,m,ear,o=0,chest=False,nose=NOSE):
+    """A doodle. k: size, n: strides for each of the man's, so the paws keep up with the ground without sliding"""
+    st=walk.V/n;du=.62;p=lambda a,b,c=0:A(x+a*k,b*k,z+c*k);b=.008*np.sin(4*np.pi*(n*q+o)+.6);nod=.012*np.sin(4*np.pi*(n*q+o));I=np.eye(3)
+    def puff(a,c,r0,r1,j):      # a woolly leg: overlapping balls along the bone
+        for i in range(j): t=i/(j-1);g=a+(c-a)*t;r=(r0+(r1-r0)*t)*(1+.07*(-1)**i)*k;s.cone(m,g,g+A(0,.001,0),r,r,.022*k)
+    for front,sd,of in((0,-1,0),(1,-1,.25),(0,1,.5),(1,1,.75)):
+        u=(n*q+o+of)%1;c=.185 if front else -.215
+        if u<du: fx=c*k+st*(du/2-u);fy=0
+        else: w=(u-du)/(1-du);fx=c*k+herm(-st*du/2,st*du/2,-st*(1-du)*.6,-st*(1-du)*.6,w);fy=.062*k*np.sin(np.pi*w)**1.3
+        F=A(x+fx,.034*k+fy,z+sd*.074*k)
+        if front: h=p(.170,.375+b,sd*.066);wr=F+A(-.004*k,.050*k,0);kn=ik(h,wr,.180*k,.170*k,A(-1,0,0));puff(h,kn,.066,.052,4);puff(kn,wr,.052,.047,4)
+        else: h=p(-.190,.385+b,sd*.064);wr=F+A((-.045+.02*(u<du)*(.5-u))*k,.105*k,0);kn=ik(h,wr,.170*k,.165*k,X);puff(h,kn,.084,.060,4);puff(kn,wr,.056,.046,4);puff(wr,F,.045,.045,3)
+        s.ell(m,F+A(.022*k,.004*k,0),A(.060,.038,.046)*k,X,UP,A(0,0,1),k=.02*k)
+    c1,c2=p(.115,.435+b),p(-.145,.440+b);r1,r2=A(.165,.125,.108)*k,A(.175,.108,.100)*k
+    s.ell(m,c1,r1,X,UP,A(0,0,1),k=.05*k);s.ell(m,c2,r2,X,UP,A(0,0,1),k=.08*k);curls(s,m,c1,r1,I,34,.040*k,.3,lambda v:v[0]>-.35);curls(s,m,c2,r2,I,34,.040*k,1.1,lambda v:v[0]<.45)
+    nk=p(.215,.480+b);hd=p(.330,.665+b+nod);s.cone(m,nk,hd,.088*k,.074*k,.05*k)
+    if chest:
+        for v,(cx,cy,w) in enumerate(((.255,.485,.036),(.275,.435,.042),(.281,.385,.052),(.272,.335,.058),(.245,.290,.046))): s.ell(WHITE,p(cx,cy+b,.006*(-1)**v),A(.030,.042,w)*k,X,UP,A(0,0,1),k=.03*k)
+    # head: round and mop-topped, a square bearded muzzle, long ears hanging past the jaw
+    s.ell(m,hd,A(.098,.092,.090)*k,X,UP,A(0,0,1),k=.04*k);curls(s,m,hd+A(-.012,.018,0)*k,A(.092,.086,.086)*k,I,30,.030*k,.7,lambda v:v[1]>.15 and v[0]<.72)
+    s.ell(m,hd+A(.105,-.032,0)*k,A(.070,.050,.056)*k,X,UP,A(0,0,1),k=.03*k);s.ell(m,hd+A(.098,-.080,0)*k,A(.050,.046,.046)*k,X,UP,A(0,0,1),k=.03*k)
+    s.ell(nose,hd+A(.174,-.012,0)*k,A(.017,.017,.022)*k,X,UP,A(0,0,1),k=0)
+    fl=.010*np.sin(4*np.pi*(n*q+o)-1.2)
+    for sd in(-1,1):
+        s.ell(NOSE,hd+A(.090,.022,sd*.050)*k,A(.012,.014,.011)*k,X,UP,A(0,0,1),k=0)
+        e0=hd+A(-.012,.040,sd*.084)*k;e1=hd+A(-.020,-.115,sd*(.106+fl))*k
+        for i in range(5): v=i/4;g=e0+(e1-e0)*v;rr=(.034+.020*np.sin(np.pi*min(1,v*.75+.1)))*k;s.ell(ear,g+A(.006*(-1)**i*k,0,0),A(1.12,1.0,.62)*rr,X,UP,A(0,0,1),k=.022*k)
+    wg=.070*k*np.sin(2*np.pi*4*q+o*6);ts=[p(-.300,.500+b),p(-.365,.575+b,wg*.35/k),p(-.395,.655+b,wg*.7/k),p(-.375,.725+b,wg/k)]
+    for g,r in zip(ts,(.036,.046,.050,.038)): s.cone(m,g,g+A(0,.001,0),r*k,r*k,.045*k)
+    d=nz(hd-nk);c=nk+(hd-nk)*.30;s.cyl(BLUE,c,.103*k,.016*k,d,.006);return c+A(-.085,.050,0)*k
+def lead(s,a,b,sag):
+    P=[a+(b-a)*t-A(0,4*sag*t*(1-t),0) for t in np.linspace(0,1,6)]
+    for u,v in zip(P,P[1:]): rod(s,BLUE,u,v,.0075)
+def dogs(q):
+    s=S();ph=2*np.pi*q;m=2*np.pi*(q-.05);P=A(-.02,.939-.013*np.cos(2*m),-.014*np.sin(m));yw=-5*np.cos(ph);f=Fig(P,ori(2,yw),ori(3,-yw*.7),ori(2,0));lg={}
+    for k,z,o in(('L',-1,0),('R',1,.5)): x,y,a=walk.foot(q+o);t,u=tilt(a);lg[k]=(A(x-.02,y,z*.075),t,X,u)
+    c=np.cos(ph);hR=f.sho['R']+A(.285+.012*c,-.385+.006*np.cos(2*m),.02);hL=f.sho['L']+A(-.20*c+.045,-.49+.05*c*c,-.03)
+    a=dog(s,q,.92,.42,1.10,2,GOLD,GOLDEAR,chest=True);b=dog(s,q,1.50,-.26,.94,3,CREAM,CREAMEAR,.3,nose=BROWN)
+    f.draw(s,lg,{'R':(hR,A(-1,-.35,.25)),'L':(hL,A(-1,-.12,-.35))});g=hR+A(.03,-.02,0);lead(s,g,a,.05);lead(s,g,b,.04);s.stripe=q*walk.V;return s,f.C+f.Rc@A(.10,.05,-.03)
 #        pose, camera, look at, zoom, seconds a cycle, cycles in the file, share of the cycle for the row picture
-K={'tread':(tread,(62,11),A(.02,.96,0),.92,1.25,4,.02),
+K={'dogs':(dogs,(44,11),A(.60,.80,.05),.98,1.27,4,.02),
+'tread':(tread,(62,11),A(.02,.96,0),.92,1.25,4,.02),
 'climb':(climb,(80,10),A(.13,1.09,0),1.06,1.7,3,.02),
 'bike':(bike,(62,11),A(-.0,.87,0),.83,1.1,4,.20),
 'ellip':(ellip,(66,10),A(-.08,1.01,0),.97,1.5,3,.25)}
 def frame(k,q,W=720,H=540):
-    fn,v,l,z=K[k][:4];s,g=fn(q);return render(s,v,l,z,g,W,H,ga=.85,gr=.085)
+    fn,v,l,z=K[k][:4];s,g=fn(q);return render(s,v,l,z,g,W,H,ga=.85,gr=.085,stripe=getattr(s,'stripe',-99))
 def film(k,out,crf='18'):
     """One cycle drawn once, laid down a few times so the loop's seam comes round less often."""
     import subprocess,cv2
@@ -99,6 +144,8 @@ def film(k,out,crf='18'):
     for _ in range(n):
         for f in fr: p.stdin.write(f.tobytes())
     p.stdin.close();p.wait();cv2.imwrite(f'{out}/{k}.jpg',fr[0][:,:,::-1],[1,86])
+    if k=='dogs':   # the row picture is a closer look at the two of them
+        s,_=dogs(.02);im=render(s,(30,9),A(1.2,.46,0),.47,None,stripe=s.stripe)[:,:,::-1];cv2.imwrite(f'{out}/{k}.webp',cv2.resize(im[:,72:612],(216,216),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_WEBP_QUALITY,84]);return
     im=frame(k,K[k][6])[:,:,::-1].copy();d=np.abs(im.astype(int)-im[2,2].astype(int));a=im.astype(int);on=(a.max(2)-a.min(2)>75)|(a.sum(2)<330)|(a.min(2)>232);ys,xs=np.where(on)
     y0,y1=np.percentile(ys,.3),np.percentile(ys,99.7);x0,x1=np.percentile(xs,.3),np.percentile(xs,99.7);w=int(min(max(y1-y0,x1-x0)*1.10,540));t=int(np.clip((y0+y1)/2-w/2,0,540-w));l=int(np.clip((x0+x1)/2-w/2,0,720-w))
     cv2.imwrite(f'{out}/{k}.webp',cv2.resize(im[t:t+w,l:l+w],(216,216),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_WEBP_QUALITY,84])
