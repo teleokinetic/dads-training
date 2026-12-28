@@ -147,6 +147,51 @@ def _(b, site):
     p = Phone(b, site, state(log=HIST, active=active(moves=m))); p.go('a'); eq(p.errors, []); eq(p.on('box-squat'), [True, False]); eq(p.on('kickback'), [False, False])
     p.tap('[data-finish]', 900); eq(p.s['log'][-1]['moves'], {'box-squat': {'r': [8], 'w': 20}, 'bridge': {'r': [10, 10]}}); eq(p.s['log'][:2], HIST); return p
 
+# ---------------------------------------------------------------- cardio
+def flat(s): return ' '.join(s.split())
+def cardio(b, site, *a, **k): site.program = None; return Phone(b, site, *a, **k)
+@test('cardio: one machine logs its minutes, shows in the week, and is remembered')
+def _(b, site):
+    p = cardio(b, site, state(log=HIST)); p.go('cardio'); p.tap('[data-step="bike:n:1"]'); p.tap('[data-step="bike:n:1"]'); eq(p.s['active']['moves']['bike']['r'], [None], 'changing the time logs nothing'); p.set('bike', 0)
+    eq(p.js("document.querySelector('.cnt').textContent"), '22 min'); p.tap('[data-step="bike:n:-1"]'); eq(p.js("document.querySelector('.cnt').textContent"), '21 min', 'a change after logging corrects it')
+    p.tap('[data-finish]', 900); assert '21 minutes of cardio' in p.g.inner_text('.fin'); p.tap('.fin button', 700); eq(p.s['log'][-1]['day'], 'cardio'); eq(p.s['log'][-1]['moves'], {'bike': {'r': [21]}}); eq(p.s['log'][:-1], HIST)
+    assert 'Cardio 21 min' in flat(p.home()) and 'Done today, 21 min' in p.home(), p.home(); eq(p.js("document.querySelectorAll('.wk .days .m.c').length"), 1)
+    p.go('cardio'); eq(p.js("document.querySelector('#m-bike .st span').textContent"), '21'); assert 'Last time 21 min' in p.g.inner_text('#m-bike'); return p
+@test('cardio: twice in a day adds up, and never counts as a gym or home day or changes what is next')
+def _(b, site):
+    p = cardio(b, site); up = p.js("document.querySelector('.hero').dataset.go")
+    for m, more in (('treadmill', ''), ('stairmaster', ', 30 this week')): p.go('cardio'); p.set(m, 0); p.tap('[data-finish]', 900); assert more in p.g.inner_text('.fin'); p.tap('.fin button', 700)
+    t = flat(p.home()); assert 'Gym 0 of 2 Home 0 of 4 Cardio 30 min' in t, t; eq(p.js("document.querySelector('.hero').dataset.go"), up); p.go('progress'); eq(p.js("document.querySelector('.cw .now b').textContent"), '30'); eq(p.js("document.querySelectorAll('.lift').length"), 0); return p
+@test('cardio: open beside a gym day, both survive closing the app and finish separately')
+def _(b, site):
+    p = cardio(b, site); p.go('a'); p.set('box-squat', 0); p.back(); p.go('cardio'); p.set('elliptical', 0); p.back(); p.open(); assert 'Continue' in p.home() and 'In progress' in p.home()
+    p.go('cardio'); eq(p.on('elliptical'), [True]); p.tap('[data-finish]', 900); p.tap('.fin button', 700); p.go('a'); eq(p.on('box-squat'), [True, False]); p.tap('[data-finish]', 900); eq([l['day'] for l in p.s['log']], ['cardio', 'a']); return p
+@test('cardio: finish with nothing logged says so; the time stays between 1 and 999')
+def _(b, site):
+    p = cardio(b, site); p.go('cardio'); p.tap('[data-finish]', 200); assert 'Log' in p.g.inner_text('#toast'); eq(p.s['log'], []); p.js("()=>{for(let i=0;i<40;i++)document.querySelector('[data-step=\"stairmaster:n:-1\"]').click()}"); eq(p.s['active']['moves']['stairmaster']['n'], 1)
+    p.js("()=>{for(let i=0;i<1100;i++)document.querySelector('[data-step=\"stairmaster:n:1\"]').click()}"); eq(p.s['active']['moves']['stairmaster']['n'], 999); return p
+@test('cardio: holding + keeps going, stops on release, and one tap is one minute')
+def _(b, site):
+    p = cardio(b, site); p.go('cardio'); n = lambda: p.s['active']['moves']['treadmill']['n']; box = p.g.locator('[data-step="treadmill:n:1"]').bounding_box(); p.g.mouse.move(box['x'] + 20, box['y'] + 20)
+    p.g.mouse.down(); p.g.mouse.up(); p.wait(700); eq(n(), 21); p.g.mouse.down(); p.wait(1500); p.g.mouse.up(); v = n(); assert v > 25, v; p.wait(500); eq(n(), v, 'kept going'); p.g.mouse.down(); p.g.mouse.up(); p.wait(100); eq(n(), v + 1); return p
+@test('cardio: left open for days, files under the day he did it; a backup brings it back')
+def _(b, site):
+    p = cardio(b, site, now=ny(2026, 12, 28, 9)); p.go('cardio'); p.set('treadmill', 0); p.at(ny(2026, 12, 30, 9)); p.open(); eq([(l['d'], l['day']) for l in p.s['log']], [('2026-12-28', 'cardio')]); t = json.dumps(p.s); p.js('localStorage.clear()'); p.open(); restore(p, t); assert 'Cardio 20 min' in flat(p.home()); return p
+@test('cardio: nothing cut off or too small on any phone or text size')
+def _(b, site):
+    out = []; d = str(dt.date.today()); log = HIST + [L(d, 'cardio', treadmill={'r': [120]}, stairmaster={'r': [15]}), L(d)]
+    for w, h, px in [(*z, 0) for z in SIZES] + [(w, h, x) for w, h in ((320, 568), (375, 667), (390, 844)) for x in (20, 23, 53)]:
+        if px: text_size(site, px)
+        p = cardio(b, site, state(log=log, text='phone' if px else ''), size=(w, h))
+        for v in ('', 'cardio', 'progress'):
+            if v: p.go(v)
+            if v == 'cardio': p.set('treadmill', 0); p.set('elliptical', 0)
+            out += [f'{w}x{h} text {px} {v or "front"}: {x}' for x in p.js("""v=>{const r=document.querySelector(v?'#sheet':'#home'),o=[];if(r.scrollWidth>r.clientWidth)o.push('scrolls sideways');
+              r.querySelectorAll('button,b,span,small,em,h3,i.m').forEach(e=>{const b=e.getBoundingClientRect();if(!b.width||e.closest('[inert],.pick,.th,.demo'))return;const c=e.closest('.st,.pan,.wk,.row')?.getBoundingClientRect();if(b.left<-1||b.right>innerWidth+1||(c&&(b.left<c.left-1||b.right>c.right+1)))o.push('sticks out '+(e.textContent||e.className).slice(0,20));if(e.tagName==='BUTTON'&&(b.height<43.5||b.width<43.5))o.push('small '+e.textContent.slice(0,20))});return o}""", v)]
+            if v: p.back()
+        eq(p.errors, []); p.close()
+    eq(out, [])
+
 @test('program: every clip in the program is in the offline list, and the files exist', only='chrome')
 def _(b, site):
     prog, sw, app = (open(os.path.join(ROOT, f)).read() for f in ('program.js', 'sw.js', 'app.js'))
@@ -338,7 +383,7 @@ def _(b, site):
     p = Phone(b, site)
     for w in (20, 25):
         p.go('a'); p.tap('[data-ed="box-squat"]', 500); p.g.fill('#i-box-squat-w', str(w)); p.set('box-squat', 0); p.tap('[data-finish]', 900); p.tap('.fin button', 700)
-    eq([l['moves']['box-squat']['w'] for l in p.s['log']], [20, 25]); assert '1 of 2 gym' in p.home(); p.go('a'); assert '25' in p.g.inner_text('#m-box-squat .val'); p.back(); p.go('progress'); eq(p.errors, []); assert 'Up 5 lb' in p.g.inner_text('#sheet'); return p
+    eq([l['moves']['box-squat']['w'] for l in p.s['log']], [20, 25]); assert 'Gym 1 of 2' in ' '.join(p.home().split()); p.go('a'); assert '25' in p.g.inner_text('#m-box-squat .val'); p.back(); p.go('progress'); eq(p.errors, []); assert 'Up 5 lb' in p.g.inner_text('#sheet'); return p
 
 @test('log: silly numbers do not break the row')
 def _(b, site):
@@ -388,13 +433,13 @@ def _(b, site):
 @test('dates: week and year change')
 def _(b, site):
     log = [L('2026-12-27', 'a', bridge={'r': [10]}), L('2026-12-28', 'b', carry={'r': [30]}), L('2027-01-01', 'a', bridge={'r': [10]}), L('2027-01-03')]
-    p = Phone(b, site, state(log=log), now=ny(2027, 1, 3, 12)); assert '2 of 2 gym, 1 of 4 home' in p.home(), p.home(); p.at(ny(2027, 1, 4, 0, 1)); p.resume(); assert '0 of 2 gym, 0 of 4 home' in p.home(); p.go('progress'); eq(p.js("document.querySelectorAll('.wks .l').length"), 3); return p
+    p = Phone(b, site, state(log=log), now=ny(2027, 1, 3, 12)); assert 'Gym 2 of 2 Home 1 of 4' in ' '.join(p.home().split()), p.home(); p.at(ny(2027, 1, 4, 0, 1)); p.resume(); assert 'Gym 0 of 2 Home 0 of 4' in ' '.join(p.home().split()); p.go('progress'); eq(p.js("document.querySelectorAll('.wks .l').length"), 3); return p
 
 @test('dates: daylight saving weeks have seven different days')
 def _(b, site):
     for now, tz in ((dt.datetime(2027, 3, 14, 6, 30, tzinfo=dt.timezone.utc), 'America/New_York'), (dt.datetime(2027, 3, 14, 7, 30, tzinfo=dt.timezone.utc), 'America/New_York'), (dt.datetime(2027, 11, 7, 5, 30, tzinfo=dt.timezone.utc), 'America/New_York'), (dt.datetime(2027, 11, 7, 6, 30, tzinfo=dt.timezone.utc), 'America/New_York'), (dt.datetime(2027, 3, 14, 9, 30, tzinfo=dt.timezone.utc), 'America/Denver')):
         d = now.astimezone(__import__('zoneinfo').ZoneInfo(tz)).date(); mon = d - dt.timedelta(days=d.weekday()); log = [L(str(mon + dt.timedelta(days=i))) for i in range(7)]
-        p = Phone(b, site, state(log=log), now=now, tz=tz); eq(p.js("document.querySelectorAll('.wk .days .m.h').length"), 7, now); eq(p.js("document.querySelectorAll('.wk .days .t').length"), 1); assert '7 of 4 home' in p.home(); p.go('home'); p.set('rock-back', 0); p.tap('[data-finish]', 900); eq(p.s['log'][-1]['d'], str(d)); p.close()
+        p = Phone(b, site, state(log=log), now=now, tz=tz); eq(p.js("document.querySelectorAll('.wk .days .m.h').length"), 7, now); eq(p.js("document.querySelectorAll('.wk .days .t').length"), 1); assert 'Home 7 of 4' in ' '.join(p.home().split()); p.go('home'); p.set('rock-back', 0); p.tap('[data-finish]', 900); eq(p.s['log'][-1]['d'], str(d)); p.close()
 
 @test('dates: flying to another time zone keeps the day he trained')
 def _(b, site):
@@ -424,13 +469,13 @@ def _(b, site):
 
 # The iPhone gives web apps its text size through one system font; stand in for it.
 def text_size(site, px): site.edits['styles.css'] = lambda s: s + '.sys{font-size:%spx!important}' % px
-SIZED = "()=>['body','.wk header','.row .e','.row b','.top small','.sheetp'].map(s=>s==='.sheetp'?document.querySelector('.sec>p'):document.querySelector(s)).filter(Boolean).map(e=>parseFloat(getComputedStyle(e).fontSize))"
+SIZED = "()=>['body','.wk .hd b','.row .e','.row b','.top small','.sheetp'].map(s=>s==='.sheetp'?document.querySelector('.sec>p'):document.querySelector(s)).filter(Boolean).map(e=>parseFloat(getComputedStyle(e).fontSize))"
 @test('text size: Match iPhone follows the phone, Standard puts it back')
 def _(b, site):
     for motion in ('reduce', 'no-preference'):
         text_size(site, 23); p = Phone(b, site, motion=motion); p.wait(2700 if motion != 'reduce' else 0); p.go('settings'); std = p.js(SIZED); eq(std[0], 17, 'untouched until he asks')
         p.tap('[data-text-set="phone"]', 300); big = p.js(SIZED); assert all(abs(y / x - 23 / 17) < .01 for x, y in zip(std, big)), (std, big); eq(p.s['text'], 'phone'); p.open(); p.go('settings'); eq(p.js(SIZED), big, 'after reopening')
-        p.js("document.head.insertAdjacentHTML('beforeend','<style>.sys{font-size:19px!important}</style>')"); p.resume(); assert abs(p.js(SIZED)[1] - 19) < .01, 'changed in iPhone Settings while away'
+        p.js("document.head.insertAdjacentHTML('beforeend','<style>.sys{font-size:19px!important}</style>')"); p.resume(); assert abs(p.js(SIZED)[0] - 19) < .01, 'changed in iPhone Settings while away'
         p.tap('[data-text-set=""]', 300); eq(p.js(SIZED), std); eq(p.s['text'], ''); eq(p.errors, []); p.close()
 
 @test('text size: a laptop, or a phone set smaller, never shrinks it')

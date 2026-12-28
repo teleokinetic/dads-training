@@ -2,11 +2,12 @@
 // so changing this file never touches what he has recorded.
 //   id    keep it stable, his history hangs on it
 //   sets  how many buttons he gets      reps  the starting number
-//   unit  'reps' | 'sec' | 'steps'      side  true = each side
+//   unit  'reps' | 'sec' | 'steps' | 'min'      side  true = each side
 //   load  true = has a weight           step  how much + and - change it
 //   clip  file name in clips/ (clip.mp4 + clip.webp). Drop in a filmed one any time.
 //   part  a small heading above this move (optional)
 // The same id on both days is one lift: its weight carries over and it shows once in Progress.
+// The cardio page is the day called cardio: one button per machine, reps is the minutes it starts at.
 const PROGRAM = {
   who: 'Dad',
   gymGoal: 2, homeGoal: 4,
@@ -58,6 +59,16 @@ const PROGRAM = {
         cue: 'Arms stay on the pad. Curl up, lower slowly.' },
       { id: 'carry', part: 'Last one', name: 'One-hand carry', sets: 2, reps: 30, unit: 'steps', side: true, load: true, step: 5, clip: 'carry',
         cue: 'Walk tall and don’t lean. Then switch hands.' },
+    ] },
+    cardio: { name: 'Cardio', sub: 'Add your minutes', moves: [
+      { id: 'treadmill', name: 'Treadmill', sets: 1, reps: 20, unit: 'min', clip: 'tread',
+        cue: 'Walk tall and let your arms swing. Use the rail to get on and off.' },
+      { id: 'stairmaster', name: 'Stairmaster', sets: 1, reps: 10, unit: 'min', clip: 'climb',
+        cue: 'Whole foot on each step. Light hands on the rails, no leaning on your arms.' },
+      { id: 'bike', name: 'Stationary bike', sets: 1, reps: 20, unit: 'min', clip: 'bike',
+        cue: 'Set the seat so your knee keeps a small bend at the bottom.' },
+      { id: 'elliptical', name: 'Elliptical', sets: 1, reps: 20, unit: 'min', clip: 'ellip',
+        cue: 'Stand tall with your feet flat. Push and pull with your arms.' },
     ] },
   },
   // Each goal is four steps. He taps the one he's on.

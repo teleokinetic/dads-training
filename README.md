@@ -1,13 +1,13 @@
 # Dad's Training
 
-A phone workout app: a short home routine and two gym days. Static web app, no build step, no server. Live at https://teleokinetic.github.io/dads-training/ and meant to be added to an iPhone Home Screen.
+A phone workout app: a short home routine, two gym days and a cardio page. Static web app, no build step, no server. Live at https://teleokinetic.github.io/dads-training/ and meant to be added to an iPhone Home Screen.
 
-- `program.js`: the exercises, sets, cues and goals. Edit this to change the program. Keep each `id` stable, because saved history hangs on it. A move without a `clip` is fine.
+- `program.js`: the exercises, sets, cues and goals. Edit this to change the program. Keep each `id` stable, because saved history hangs on it. A move without a `clip` is fine. The day called `cardio` is special: each move is a machine, `reps` is the minutes it starts at, and it counts as cardio, not as a gym or home day.
 - `app.js`: everything else. Opening, home, session sheet, progress, settings.
 - `styles.css`: look and motion. Light and dark.
 - `sw.js`: offline copy. The app always opens from it, whole versions only. A new version downloads in the background and is used at the next launch, or when he comes back to the app on home. A new `clip` also goes in its `CLIPS` list.
 - `clips/`: one `.mp4` loop, `.jpg` first frame and `.webp` row picture per move. Swap in filmed clips under the same names.
-- `figure-source/`: the small renderer that drew the loops (`go.py` renders, `moves.py`, `new.py`, `walk.py` and `upper.py` hold the poses).
+- `figure-source/`: the small renderer that drew the loops (`go.py` renders, `moves.py`, `new.py`, `walk.py`, `upper.py` and `cardio.py` hold the poses; `cardio.py <folder>` renders its own).
 - `tests/check.py`: logging, saving and layout checks. `tests/reliability.py`: one test for every bug found since. Both run in Chrome's and Safari's engines, on `tests/program-fixture.js` (his first program) so they don't break when `program.js` changes. A test that sets `site.program = None` uses the real one.
 
 ## Rules
@@ -19,8 +19,9 @@ A phone workout app: a short home routine and two gym days. Static web app, no b
 
 ## Saved shape
 
-`{ v, log: [{ d: 'YYYY-MM-DD', day: 'home'|'a'|'b', moves: { id: { r: [reps…], w?: lb } } }], goals: { id: 0–3 }, theme, text, active, parked }`
+`{ v, log: [{ d: 'YYYY-MM-DD', day: 'home'|'a'|'b'|'cardio', moves: { id: { r: [reps…], w?: lb } } }], goals: { id: 0–3 }, theme, text, active, parked }`
 
+- For cardio, `r` holds one number, the minutes.
 - `text` is `phone` when Text size is set to Match iPhone. The size comes from the `-apple-system-body` font (17 is normal) and is capped at 1.5 times. In `styles.css`, write new font sizes as `calc(16px*var(--t))`, or `var(--h)` for headings and numbers.
 - `active` is the session on screen: `{ day, d: day started, last: time of last tap, moves: { id: { w, n, r } } }`. `parked` holds any other open sessions, by day. Data from 1.0.0 has no `parked` or `d` and opens as it is.
 - `dad-state-v1-good`: automatic last good copy, written at launch and after every finished session. Used if the main one can't be read.
