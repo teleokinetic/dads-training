@@ -141,6 +141,21 @@ def _(b, site):
         eq(p.js("document.querySelector('.cnt').textContent"), f'{len(n)} of {len(n)}'); p.tap('[data-finish]', 900); eq(sorted(p.s['log'][-1]['moves']), sorted(n)); p.tap('.fin button', 700)
     p.go('progress'); names = p.js("[...document.querySelectorAll('.lift b')].map(b=>b.textContent)"); eq(len(names), len(set(names)), 'listed twice'); assert 'Lat pulldown' in names; return p
 
+@test('program: Tuesday and Thursday gym days follow the calendar, not turns')
+def _(b, site):
+    site.program = None; G = {'curl': {'r': [10]}}; T = lambda d, k: {'d': f'2026-{d}' if d[0] == '1' else f'2027-{d}', 'day': k, 'moves': G}
+    for when, log, want in (
+        (ny(2026, 12, 28, 9), [], 'a'), (ny(2026, 12, 29, 9), [], 'a'), (ny(2026, 12, 30, 9), [], 'b'), (ny(2026, 12, 31, 9), [], 'b'), (ny(2027, 1, 1, 9), [], 'a'),
+        (ny(2026, 12, 28, 18), [T('12-28', 'a')], 'b'),                       # Tuesday's done a day early
+        (ny(2026, 12, 29, 18), [T('12-29', 'a')], 'b'),
+        (ny(2026, 12, 31, 18), [T('12-29', 'a'), T('12-31', 'b')], 'a'),
+        (ny(2027, 1, 5, 9), [T('12-29', 'a')], 'a'),                          # missed Thursday: Tuesday is still Tuesday
+        (ny(2027, 1, 7, 9), [T('12-31', 'b')], 'b')):
+        p = Phone(b, site, state(log=log), now=when); eq(p.js("document.querySelector('.hero').dataset.go"), want, str(when.date())); t = p.js("document.querySelector('.hero').textContent")
+        assert {'a': 'Tuesday', 'b': 'Thursday'}[want] in t and 'Day ' not in p.home(), t
+        if when.day != 7: p.close()
+    return p
+
 @test('program: a session open on the first program survives the change to the new one')
 def _(b, site):
     site.program = None; m = json.loads(json.dumps(GYM_A)); m['bridge']['r'] = [10, 10]

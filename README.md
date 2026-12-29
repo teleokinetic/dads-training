@@ -2,7 +2,7 @@
 
 A phone workout app: a short home routine, two gym days and a cardio page. Static web app, no build step, no server. Live at https://teleokinetic.github.io/dads-training/ and meant to be added to an iPhone Home Screen.
 
-- `program.js`: the exercises, sets, cues and goals. Edit this to change the program. Keep each `id` stable, because saved history hangs on it. A move without a `clip` is fine. The day called `cardio` is special: each move is a machine, `reps` is the minutes it starts at, and it counts as cardio, not as a gym or home day.
+- `program.js`: the exercises, sets, cues and goals. Edit this to change the program. Keep each `id` stable, because saved history hangs on it. A move without a `clip` is fine. The day called `cardio` is special: each move is a machine, `reps` is the minutes it starts at, and it counts as cardio, not as a gym or home day. A gym day's `weekday` (0 Sunday to 6 Saturday) decides which one home offers next; `sub` is the label he sees.
 - `app.js`: everything else. Opening, home, session sheet, missed days, progress, settings, automatic backup.
 - `styles.css`: look and motion. Light and dark.
 - `sw.js`: offline copy. The app always opens from it, whole versions only. A new version downloads in the background and is used at the next launch, or when he comes back to the app on home. A new `clip` also goes in its `CLIPS` list.

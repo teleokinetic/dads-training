@@ -3,7 +3,7 @@
    KEY-good is the last good copy, KEY-bad holds anything unreadable, and
    KEY-before is what a restore replaced. */
 {
-const VERSION = '1.4.0', KEY = 'dad-state-v1';
+const VERSION = '1.5.0', KEY = 'dad-state-v1';
 const PREVIEW = !/github\.io$|^localhost$|tannerholman/.test(location.hostname);
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt() + ';');
@@ -64,7 +64,12 @@ const logged = (date, what) => S.log.some((l) => l.d === date && kind(l.day) ===
 const inWeek = (what, ref = Date.now()) => { const a = iso(monday(ref)), b = iso(plus(monday(ref), 6)); return S.log.filter((l) => kind(l.day) === what && l.d >= a && l.d <= b); };
 const weekCount = (what, ref) => new Set(inWeek(what, ref).map((l) => l.d)).size;
 const minutes = (ls) => ls.reduce((n, l) => n + Object.values(l.moves).reduce((k, m) => k + m.r.reduce((a, b) => a + (b || 0), 0), 0), 0);
-const nextGym = () => { const ks = Object.keys(DAYS).filter(isGym), l = [...S.log].reverse().find((x) => isGym(x.day)); return l ? ks[(ks.indexOf(l.day) + 1) % ks.length] : ks[0]; };
+// Gym days with a weekday: the next one on the calendar, today included, that
+// isn't already done this week. Without weekdays they take turns.
+const nextGym = () => { const ks = Object.keys(DAYS).filter(isGym);
+  if (ks.every((k) => DAYS[k].weekday != null)) { const done = inWeek('gym').map((l) => l.day), end = iso(plus(monday(Date.now()), 6));
+    for (let i = 0; i < 14; i++) { const d = plus(Date.now(), i), k = ks.find((x) => DAYS[x].weekday === d.getDay() && !(iso(d) <= end && done.includes(x))); if (k) return k; } }
+  const l = [...S.log].reverse().find((x) => isGym(x.day)); return l ? ks[(ks.indexOf(l.day) + 1) % ks.length] : ks[0]; };
 const anyDone = (a) => a && Object.values(a.moves).some((m) => m.r.some((x) => x != null));
 
 // One session can be open per day of the program. The one on screen is

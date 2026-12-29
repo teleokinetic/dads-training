@@ -7,6 +7,7 @@
 //   clip  file name in clips/ (clip.mp4 + clip.webp). Drop in a filmed one any time.
 //   part  a small heading above this move (optional)
 // The same id on both days is one lift: its weight carries over and it shows once in Progress.
+// weekday (0 Sunday to 6 Saturday) is when a gym day is planned: home offers whichever comes next.
 // The cardio page is the day called cardio: one button per machine or walk, reps is the minutes it starts at.
 const PROGRAM = {
   who: 'Dad',
@@ -22,7 +23,7 @@ const PROGRAM = {
       { id: 'balance', name: 'One-leg balance', sets: 3, reps: 20, unit: 'sec', side: true, clip: 'bal',
         cue: 'Fingertips on the counter. When 30 seconds is easy, turn your head side to side.' },
     ] },
-    a: { name: 'Squat & Kickback', sub: 'Day A', moves: [
+    a: { name: 'Squat & Kickback', sub: 'Tuesday', weekday: 2, moves: [
       { id: 'box-squat', part: 'Legs', name: 'Goblet squat to a box', sets: 2, reps: 8, load: true, step: 5, clip: 'box',
         cue: 'Three seconds down, touch the box, stand up. You should have about four more in you.' },
       { id: 'kickback', name: 'Kickback machine', sets: 2, reps: 10, side: true, load: true, step: 5, clip: 'machine',
@@ -42,7 +43,7 @@ const PROGRAM = {
       { id: 'curl', name: 'Biceps curl', sets: 2, reps: 10, load: true, step: 5, clip: 'curl',
         cue: 'Arms stay on the pad. Curl up, lower slowly.' },
     ] },
-    b: { name: 'Hinge & Step-up', sub: 'Day B', moves: [
+    b: { name: 'Hinge & Step-up', sub: 'Thursday', weekday: 4, moves: [
       { id: 'pull-through', part: 'Legs', name: 'Cable pull-through', sets: 2, reps: 10, load: true, step: 5, clip: 'pull',
         cue: 'Hips go back, long spine, hands reach between your thighs. Stand tall and squeeze. Don’t lean back.' },
       { id: 'step-up', name: 'Step-up', sets: 2, reps: 8, side: true, clip: 'step',
