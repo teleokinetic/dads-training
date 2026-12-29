@@ -3,7 +3,7 @@
    KEY-good is the last good copy, KEY-bad holds anything unreadable, and
    KEY-before is what a restore replaced. */
 {
-const VERSION = '1.5.0', KEY = 'dad-state-v1';
+const VERSION = '1.5.1', KEY = 'dad-state-v1';
 const PREVIEW = !/github\.io$|^localhost$|tannerholman/.test(location.hostname);
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt() + ';');
